@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+*.pyz
+.pytest_cache/
+.ruff_cache/
+
+# Real settings and secrets never belong in the repository
+/config/config.toml
+*.env
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
