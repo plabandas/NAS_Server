@@ -1,602 +1,238 @@
-# NAS & FTP Server With Orange Pi
+# OrangeNAS
 
-This guide provides step-by-step instructions to set up OpenMediaVault (OMV6) on an Orange Pi Zero 2 running Debian Linux.
+[![Tests](https://github.com/plabandas/NAS_Server/actions/workflows/tests.yml/badge.svg)](https://github.com/plabandas/NAS_Server/actions/workflows/tests.yml)
+![Python 3.11 or newer](https://img.shields.io/badge/python-3.11%2B-blue)
+![Status: early development](https://img.shields.io/badge/status-early%20development-orange)
 
-<details>
-<summary><strong><big>Table of Contents</big></strong></summary>
+**Watch, back up and recover a home NAS built on a low-cost board.**
 
-<!-- TOC -->
-- [Watch Server Setup Output](#watch-server-setup-output)
-- [Watch Full Server Setup Video](#watch-full-server-setup-video)
-- [Prerequisites](#prerequisites)
-- [Setup Steps (Quick Setup After System Crash)](#setup-steps-quick-setup-after-system-crash)
-  - [1. Download Required Files](#1-download-required-files)
-  - [2. Prepare the SD Card](#2-prepare-the-sd-card)
-  - [3. Connect the Orange Pi to the Network](#3-connect-the-orange-pi-to-the-network)
-  - [4. Assign a Static IP Address](#4-assign-a-static-ip-address)
-  - [5. Access the Orange Pi via SSH](#5-access-the-orange-pi-via-ssh)
-  - [6. Update the Debian OS](#6-update-the-debian-os)
-  - [7. Install OpenMediaVault](#7-install-openmediavault)
-  - [8. Access the OpenMediaVault Web Interface](#8-access-the-openmediavault-web-interface)
-  - [9. Change the Default Password](#9-change-the-default-password)
-  - [10. Prepare the Storage Disk](#10-prepare-the-storage-disk)
-  - [11. Create a Shared Folder](#11-create-a-shared-folder)
-  - [12. Configure SMB/CIFS for Network Sharing](#12-configure-smbcifs-for-network-sharing)
-  - [13. Set Up User Access](#13-set-up-user-access)
-  - [14. Access the Shared Folder from Windows/Mac](#14-access-the-shared-folder-from-windowsmac)
-- [FTP Setup](#ftp-setup)
-  - [First Follow/Read the NAS Setup](#first-followread-the-nas-setup)
-  - [Step 1: Install the FTP Plugin](#step-1-install-the-ftp-plugin)
-  - [Step 2: Enable and Configure FTP Service](#step-2-enable-and-configure-ftp-service)
-  - [Last Step: Share the FTP](#last-step-share-the-ftp)
-- [Quick Setup After System Crash](#quick-setup-after-system-crash)
-  - [1. Prepare the SD Card (Reference)](#1-prepare-the-sd-card-reference)
-  - [2. Connect the Orange Pi to the Network (Reference)](#2-connect-the-orange-pi-to-the-network-reference)
-  - [3. Access the Orange Pi via SSH (Reference)](#3-access-the-orange-pi-via-ssh-reference)
-  - [4. Update the Debian OS (Reference)](#4-update-the-debian-os-reference)
-  - [5. Install OpenMediaVault (Reference)](#5-install-openmediavault-reference)
-  - [6. Access the OpenMediaVault Web Interface (Reference)](#6-access-the-openmediavault-web-interface-reference)
-    - [6.1 Set Up User Access (Reference)](#61-set-up-user-access-reference)
-    - [6.2 Create a Shared Folder (Reference)](#62-create-a-shared-folder-reference)
-    - [6.3 Mount the Existing File System (Reference)](#63-mount-the-existing-file-system-reference)
-    - [6.4 Configure SMB/CIFS for Network Sharing (Reference)](#64-configure-smbcifs-for-network-sharing-reference)
-  - [7. Access the Shared Folder from Windows/Mac (Reference)](#7-access-the-shared-folder-from-windowsmac-reference)
-- [Remote Connection With Tailscale](#remote-connection-with-tailscale)
-  - [Create Tailscale Account](#create-tailscale-account)
-  - [Install Tailscale In Orange PI](#install-tailscale-in-orange-pi)
-  - [Install Tailscale on Client Devices](#install-tailscale-on-client-devices)
-    - [For Windows:](#for-windows)
-    - [For Mobile Devices (iOS/Android):](#for-mobile-devices-iosandroid)
-  - [Access NAS Remotely via Tailscale](#access-nas-remotely-via-tailscale)
-    - [Access OpenMediaVault Web Interface](#access-openmediavault-web-interface)
-    - [Access SMB/CIFS Shares Remotely](#access-smbcifs-shares-remotely)
-    - [Access FTP Remotely](#access-ftp-remotely)
-  - [Additional Tailscale Configuration (Not Mandatory)](#additional-tailscale-configuration-not-mandatory)
-    - [Enable Tailscale to Start on Boot](#enable-tailscale-to-start-on-boot)
-    - [Troubleshooting](#troubleshooting)
-<!-- /TOC -->
+This project began as Plaban Das's notes on turning an Orange Pi Zero 2 and a 120 GB SSD into a
+file server with OpenMediaVault. It now has two parts:
 
-</details>
+- **Guides** for building the NAS, connecting to it, reaching it from anywhere, and recovering
+  your files when the system card fails.
+- **`orangenas`**, a small tool that works alongside OpenMediaVault. It tells you what needs
+  attention, makes backups to a second drive, shows the NAS in a web page, and can send you
+  alerts.
 
-## Watch Server Setup Output
-[![](https://img.youtube.com/vi/G83z7NtUfuE/0.jpg)](https://www.youtube.com/watch?v=G83z7NtUfuE)
+> **Early development.** The tool passes its automated tests, but nobody has tested it on a
+> physical board yet. Try backups with a small folder first. If you run it, please
+> [tell us how it went](docs/hardware-testing.md).
 
-## Watch Full Server Setup Video
-[![](https://img.youtube.com/vi/I7mPZj1S_iA/0.jpg)](https://www.youtube.com/watch?v=I7mPZj1S_iA)
+![The OrangeNAS dashboard](docs/images/dashboard-sample.png)
 
+*The dashboard, showing sample data from the automated tests.*
 
-## Prerequisites
+## Find the right guide
 
-- **Hardware:**
-  - Orange Pi Zero 2
-  - SD card (High Speed)
-  - LAN cable
-  - Router (High Performance)
-  - 120 GB SSD
-  - High Speed Enclosure
-  - 5V 3Amp Adapter
+| I want to... | Guide |
+|---|---|
+| Build a NAS from scratch | [Install OpenMediaVault](docs/openmediavault.md) |
+| Get my files back after a crash | [Recovery](docs/recovery.md) |
+| Open my files from Windows, Mac or a phone | [Connect to your files](docs/network-access.md) |
+| Reach my NAS away from home | [Tailscale](docs/tailscale.md) |
+| Back up my files to a second drive | [Backups](docs/backup.md) |
+| See my NAS in a web page | [Dashboard](docs/dashboard.md) |
+| Get a message when something goes wrong | [Alerts](docs/notifications.md) |
+| Find out what is wrong | [Troubleshooting](docs/troubleshooting.md) |
+| Choose hardware | [Hardware](docs/hardware.md) |
+| Know which Debian and OpenMediaVault versions work together | [Compatibility](docs/compatibility.md) |
+| Use FTP with an old device | [FTP (legacy)](docs/ftp.md) |
 
-- **Software:**
-  - [Orangepizero2_3.0.6_debian_bullseye_server_linux](https://www.orangepi.org/)
-  - [Orangepizero2_3.1.0_debian_bookworm_server_linux6.1.31](https://romhub.io/ISO/Orange%20Pi/Orange%20Pi%20Zero2/debian/Orangepizero2_3.1.0_debian_bookworm_server_linux6.1.31.7z)
-  - [Rufus](https://rufus.ie/) burning software
-  - [PuTTY](https://www.putty.org/) SSH client
+> **If your SSD already has files on it, start with the recovery guide.** The guide for a new NAS
+> includes a step that erases the disk.
 
-## Setup Steps ([Quick Setup After System Crash](#quick-setup-after-system-crash))
+### Videos
 
-### 1. Download Required Files
+| The finished server | The full setup |
+|---|---|
+| [![Video: the finished server in use](https://img.youtube.com/vi/G83z7NtUfuE/0.jpg)](https://www.youtube.com/watch?v=G83z7NtUfuE) | [![Video: the full server setup](https://img.youtube.com/vi/I7mPZj1S_iA/0.jpg)](https://www.youtube.com/watch?v=I7mPZj1S_iA) |
 
-- **OS Image:**
-  - ❌ Download (Debian 11) `Orangepizero2_3.0.6_debian_bullseye_server_linux` from the official [Orange Pi Zero 2 website](https://www.orangepi.org/).
-  - ✅ Download (Debian 12) `Orangepizero2_3.1.0_debian_bookworm_server_linux6.1.31` from the [Third Party Website](https://romhub.io/ISO/Orange%20Pi/Orange%20Pi%20Zero2/debian/Orangepizero2_3.1.0_debian_bookworm_server_linux6.1.31.7z).
+The videos are older than the guides. Where they differ, follow the guides.
 
-- **Rufus:**
-  - Download Rufus burning software from [here](https://rufus.ie/).
+## The `orangenas` command
 
-### 2. Prepare the SD Card
+### Quick start
 
-- Extract the image file from the downloaded archive.
-- Use Rufus to burn the image to the SD card:
-  - Open Rufus.
-  - Select the SD card.
-  - Choose the extracted image file.
-  - Click **Start** to begin the burning process.
-
-### 3. Connect the Orange Pi to the Network
-
-- Insert the SD card into the Orange Pi Zero 2.
-- Connect the Orange Pi to your router using a LAN cable.
-- Power on the Orange Pi.
-
-### 4. Assign a Static IP Address
-
-- Log in to your router's admin panel.
-- Find the IP address assigned to the Orange Pi.
-- Go to the **IP & MAC Binding** section.
-- Bind the IP address to the Orange Pi's MAC address to ensure it remains the same.
-
-### 5. Access the Orange Pi via SSH
-
-- Install PuTTY from [here](https://www.putty.org/).
-- Open PuTTY.
-- Enter the Orange Pi's IP address.
-- Click **Open**.
-- Accept any security alerts.
-- Log in with the following credentials:
-- **Username: root**
-- **Password: orangepi**
-
-
-### 6. Update the Debian OS
-
-Run the following commands:
+You need Debian 12 or newer. Nothing is installed in this first step:
 
 ```bash
-sudo apt update
-sudo apt upgrade
+sudo apt install git python3
+git clone https://github.com/plabandas/NAS_Server.git
+cd NAS_Server
+PYTHONPATH=src python3 -m orangenas status
 ```
 
-### 7. Install OpenMediaVault
-
-- Follow the installation guide from the [OMV install script GitHub repository](https://github.com/OpenMediaVault-Plugin-Developers/installScript).
-
-- Run the following commands:
+If you like it, install it. The installer shows its plan and asks before it changes anything:
 
 ```bash
-sudo wget -O - https://github.com/OpenMediaVault-Plugin-Developers/installScript/raw/master/installOld7 | sudo bash
-```
-### OR
-```bash
-sudo wget -O - https://github.com/OpenMediaVault-Plugin-Developers/installScript/raw/master/install | sudo bash
-```
-- If logged out, log back in.
-- Check if the server is running:
-```bash
-sudo service nginx status
+./scripts/install.sh --dry-run
+sudo ./scripts/install.sh
+sudo orangenas doctor
 ```
 
-### 8. Access the OpenMediaVault Web Interface
+[Installation](docs/installation.md) lists every file it adds, and explains how to update and remove
+it. Backups, regular checks and the dashboard stay off until you turn them on.
 
-- Navigate to http://IP_OF_PI/#/login in a web browser.
-- Log in with:
-```bash 
-Username: admin
-Password: openmediavault
+### What it looks like
+
+This output comes from the sample data in the automated tests, not from a real board:
+
+```text
+$ orangenas status
+orangepi
+  Hardware     OrangePi Zero2
+  System       Debian GNU/Linux 12 (bookworm) - Orange Pi vendor image
+  Kernel       6.1.31-sample (aarch64)
+  Uptime       3 days, 4 hours
+  Processor    25% used, 4 cores
+  Load         0.42 0.31 0.25 (1, 5 and 15 minutes)
+  Temperature  54.2 °C
+  Memory       391 MiB of 977 MiB used (40%)
+  Swap         49 MiB of 488 MiB used (10%)
+...
 ```
 
-### 9. Change the Default Password
-- Click on the profile icon in the top-right corner.
-- Select Change Password.
-- Set a new password.
+If a drive disappears:
 
-
-### 10. Prepare the Storage Disk
-**Delete Existing Data**
-- Go to Storage > Disks.
-- Select the disk.
-- Click on the Wipe icon.
-- Confirm the action.
-
-**Create a New File System**
-- Navigate to Storage > File Systems.
-- Click on the Add icon.
-- Select EXT4 or a newer file system.
-- Choose the disk.
-- Click Save.
-
-Note: This may take some time depending on disk size. 
-
-**Mount the File System**
-- In Storage > File Systems, select the file system.
-- Click on the Mount icon.
-- Select the drive
-- Set the warning threshold if desired.
-- Click Save.
-- Apply the pending configuration changes by clicking the checkmark icon. 
-
-
-
-### 11. Create a Shared Folder
-- Go to Storage > Shared Folders.
-- Click on the Create icon.
-- Enter a name for the shared folder.
-- Select the disk.
-- Click Save.
-- Set permissions:
-  - Select the shared folder.
-  - Click on the Permissions icon.
-  - Check Read/Write for both User and Group.
-  - Click Save.
-  - Apply the pending configuration changes.
-
-
-### 12. Configure SMB/CIFS for Network Sharing
-- Navigate to Services > SMB/CIFS > Settings.
-- Enable SMB/CIFS by checking Enabled.
-- Ensure the WORKGROUP is set correctly.
-- Click Save.
-- Go to Services > SMB/CIFS > Shares.
-- Click on the Create button.
-- Select the shared folder.
-- Click Save.
-- Apply the pending configuration changes.
-
-
-### 13. Set Up User Access
-- Go to Users > Users.
-- Select the orangepi user.
-- Click on the Edit icon.
-- Set a new password.
-- Click Save.
-
-### 14. Access the Shared Folder from Windows/Mac
-- Open a file explorer window.
-- Enter the following path:
-```bash
-\\IP_OF_PI
-
-For Example:
-    \\192.168.0.226
-
-To access the shared folder directly:
-    \\192.168.0.226\drive_name
-```
-- Log in to server:
-- Username: orangepi and the password that have been set earlier at step 13.
-
-   
-   
-   
-# FTP Setup
-
-## First Follow/Read the NAS Setup
-
-### Step 1: Install the FTP Plugin
-
-1. Log in to OpenMediaVault's Web Interface.
-
-2. **Go to Plugins**:
-   - Navigate to:
-     ```
-     System -> Plugins
-     ```
-
-3. **Search for the FTP Plugin**:
-   - In the search box, type `openmediavault-ftp`.
-
-4. **Install the FTP Plugin**:
-   - Select the `openmediavault-ftp` plugin from the list and click the **Install** button.
-
-### Step 2: Enable and Configure FTP Service
-
-1. **Go to Services**:
-   - After the plugin is installed, navigate to:
-     ```
-     Services -> FTP -> Settings
-     ```
-
-2. **Enable and Configure FTP**:
-   - Enable the FTP service and configure settings like port, maximum clients, etc.
-   - Click **Save**.
-
-### Last Step: Share the FTP
-
-1. **Go to Services**:
-   - Navigate to:
-     ```
-     Services -> FTP -> Shares
-     ```
-
-2. **Enable FTP Sharing**:
-   - Enable FTP shares and click **Save**.
-
-
----
-
-# Quick Setup After System Crash
-
-## 1. Prepare the SD Card ([Reference](#2-prepare-the-sd-card))
- 
-- Use Rufus to burn the image to the SD card:
-  - Open Rufus.
-  - Select the SD card.
-  - Choose the image file `Orangepizero2_3.1.0_debian_bookworm_server_linux6.1.31`.
-  - Click **Start** to begin the burning process.
-
-## 2. Connect the Orange Pi to the Network ([Reference](#3-connect-the-orange-pi-to-the-network))
-
-- Insert the SD card into the Orange Pi Zero 2.
-- Connect the Orange Pi to your router using a LAN cable.
-- Power on the Orange Pi.
-   
-## 3. Access the Orange Pi via SSH ([Reference](#5-access-the-orange-pi-via-ssh))
-
-- Install PuTTY from [here](https://www.putty.org/).
-- Open PuTTY.
-- Enter the Orange Pi's IP address.
-- Click **Open**.
-- Accept any security alerts.
-- Log in with the following credentials:
-- **Username: root**
-- **Password: orangepi**
-
-
-## 4. Update the Debian OS ([Reference](#6-update-the-debian-os))
-
-Run the following commands:
-
-```bash
-sudo apt update
-sudo apt upgrade
+```text
+$ orangenas health
+Health: CRITICAL
+  CRITICAL  /srv/gone is not mounted
+            Check the drive's cable and power. Do not copy files to this path until it is back: they would fill the system card instead.
 ```
 
+### Commands
 
-## 5. Install OpenMediaVault ([Reference](#7-install-openmediavault))
+| Command | What it does |
+|---|---|
+| `orangenas status` | Shows an overview of the system, storage, network, services and backups |
+| `orangenas health` | Lists problems, and what to do about them |
+| `orangenas doctor` | Checks everything, including the setup, and gives advice |
+| `orangenas storage` | Shows disks, free space and disk health |
+| `orangenas temperature` | Shows temperature sensors |
+| `orangenas network` | Shows link state and speed, and IP addresses |
+| `orangenas services` | Shows OpenMediaVault, SMB, SSH, Tailscale and FTP |
+| `orangenas backup` | Backs up your folders, or lists and checks the copies |
+| `orangenas restore` | Copies files from a backup into a new folder |
+| `orangenas recovery` | After a crash, shows which drives and files are still there |
+| `orangenas logs` | Shows recent backups, checks and problems |
+| `orangenas report` | Prints a report without private details, to share when you ask for help |
+| `orangenas dashboard` | Shows the NAS in a web page |
+| `orangenas monitor` | Checks once and sends alerts; the timer uses this |
+| `orangenas notify` | Sends a test alert |
+| `orangenas environment` | Shows whether this system suits OrangeNAS and OpenMediaVault |
+| `orangenas config` | Checks the configuration file and shows the settings in use |
+| `orangenas version` | Shows the installed version |
 
-- Follow the installation guide from the [OMV install script GitHub repository](https://github.com/OpenMediaVault-Plugin-Developers/installScript).
+Add `--json` to use a result in a script. Some commands need `sudo`, for example to read disk
+health. The [command reference](docs/cli.md) covers this, and also options, exit codes and JSON.
 
+### Configuration
 
-- Run the following commands:
+Configuration is optional, but one setting is worth adding. Tell `orangenas` where your data
+drive should be, and it will report when the drive is missing:
 
-```bash
-sudo wget -O - https://github.com/OpenMediaVault-Plugin-Developers/installScript/raw/master/install | sudo bash
-```
-- If logged out, log back in.
-- Check if the server is running:
-- Is OpenMediaVault available at http://IP_OF_PI/#/login   ???
-
-## 6. Access the OpenMediaVault Web Interface ([Reference](#8-access-the-openmediavault-web-interface))
-
-- Navigate to http://IP_OF_PI/#/login in a web browser.
-- Log in with:
-```bash 
-Username: admin
-Password: openmediavault
-```
- 
-### 6.1 *Set Up User Access* ([Reference](#13-set-up-user-access))
-- Go to Users > Users.
-- Select the orangepi user.
-- Click on the Edit icon.
-- Set a new password.
-- Click Save.
-
-### 6.2. *Create a Shared Folder*  ([Reference](#11-create-a-shared-folder))
-- Go to Storage > Shared Folders.
-- Click on the Create icon.
-- Enter a name for the shared folder.
-- Select the disk.
-- Click Save.
-- Set permissions:
-  - Select the shared folder.
-  - Click on the Permissions icon.
-  - Check Read/Write for both User and Group.
-  - Click Save.
-  - Apply the pending configuration changes.
-
-
-### 6.3 *Mount the Existing File System* ([Reference](#10-prepare-the-storage-disk))
-- In Storage > File Systems, select the file system.
-- Click on the Mount icon.
-- Select the drive
-- Set the warning threshold if desired.
-- Click Save.
-- Apply the pending configuration changes by clicking the checkmark icon. 
-
-
-### 6.4 *Configure SMB/CIFS for Network Sharing* ([Reference](#12-configure-smbcifs-for-network-sharing))
-- Navigate to Services > **SMB/CIFS > Settings**.
-- Enable SMB/CIFS by checking Enabled.
-- Ensure the WORKGROUP is set correctly.
-- Click Save.
-- Go to Services > **SMB/CIFS > Shares**.
-- Click on the Create button.
-- Select the shared folder.
-- Click Save.
-- Apply the pending configuration changes.
-
-
-
-### 7. Access the Shared Folder from Windows/Mac ([Reference](#14-access-the-shared-folder-from-windowsmac))
-- Open a file explorer window.
-- Enter the following path:
-```bash
-\\IP_OF_PI
-
-For Example:
-    \\192.168.0.226
-
-To access the shared folder directly:
-    \\192.168.0.226\drive_name
-```
-- Log in to server:
-- Username: orangepi and the password that have been set earlier at step 13.
-
-
-
-
-
----
-
-# Remote Connection With Tailscale
-
-## Create Tailscale Account
-
-1. Go to [Tailscale website](https://tailscale.com/).
-2. Click on **Sign Up** or **Get Started**.
-3. Create an account using:
-   - Your email address, or
-   - Sign in with Google, Microsoft, or GitHub
-4. Verify your email address if required.
-5. Complete the account setup process.
-
-## Install Tailscale In Orange PI
-
-1. **SSH: Login your Orange PI** (as described in [Step 5: Access the Orange Pi via SSH](#5-access-the-orange-pi-via-ssh)).
-
-2. **Install Tailscale** by running the following command:
-
-```bash
-curl -fsSL https://tailscale.com/install.sh | sh
+```toml
+[storage]
+expected_mounts = ["/srv/dev-disk-by-uuid-0a1b2c3d-1111-2222-3333-444455556666"]
 ```
 
-3. **Start Tailscale service**:
+[config.example.toml](config/config.example.toml) explains every setting.
 
-```bash
-sudo tailscale up
+### How it works
+
+```mermaid
+flowchart LR
+    subgraph NAS["Your NAS"]
+        sources["Linux kernel, lsblk, ip,<br>systemctl, smartctl"]
+        data[("Data drive")]
+        copies[("Backup drive")]
+    end
+    collect["Collect, and compare<br>with your limits"]
+    backup["Backup<br>and restore"]
+    cli["Command line<br>and JSON"]
+    web["Dashboard<br>(read-only)"]
+    alerts["Alerts<br>(optional)"]
+
+    sources --> collect
+    collect --> cli
+    collect --> web
+    collect --> alerts
+    data -- "only read" --> backup
+    backup -- "new copies" --> copies
 ```
 
-   Or alternatively:
+It is written in Python with no other packages to install. Backups use `rsync`. Regular checks and
+nightly backups use systemd timers, so nothing runs in between. Only the dashboard, if you turn it
+on, stays in the background, and it reads values only while someone is looking at it.
 
-```bash
-tailscale up
-```
+[CONTRIBUTING.md](CONTRIBUTING.md#how-the-code-is-organised) describes the code.
 
-4. **Authenticate the Orange PI**:
-   - The **command will provide a URL** that you need to visit in a web browser. **Note: Make sure there are no spaces in the URL.**
-   - Open the URL on any device (your computer or phone).
-   - Sign in with your Tailscale account.
-   - Click **Connect** to authorize this device.
-   - The terminal will show **Success authentication**. 
+## Compatibility
 
-5. **Verify the connection**:
+| Setup | OpenMediaVault guide | `orangenas` command |
+|---|---|---|
+| Orange Pi Zero 2 (1 GB), Debian 12, OpenMediaVault 7 | Used by the author | Not tested yet |
+| Orange Pi Zero 2, Debian 13, OpenMediaVault 8 | Not tested yet | Not tested yet |
+| Orange Pi Zero 2 (512 MB) | Too little memory for OpenMediaVault | Not tested yet |
+| Virtual machine with Debian 12 or 13, without OpenMediaVault | Not tested yet | Works |
+| Other 64-bit ARM boards and PCs with Debian | Not tested yet | Not tested yet |
 
-```bash
-sudo tailscale status
-```
+OpenMediaVault 7 stopped receiving updates in June 2026. See
+[Compatibility](docs/compatibility.md) for dates and sources.
 
-   - You should see your Orange PI listed with its Tailscale IP address (usually starts with `100.x.x.x`).
+## Staying safe
 
-6. **Get the Tailscale IP address**:
+- **Never open ports on your router for the NAS.** Use [Tailscale](docs/tailscale.md) instead.
+- Change every default password on the first day, including the one for `root`.
+- Keep a second copy of important files on another device. One SSD is not a backup.
+- Read installation scripts before running them as an administrator.
 
-```bash
-sudo tailscale ip -4
-```
+[SECURITY.md](SECURITY.md) explains what the tool can access and how to report a problem.
 
-   - Note this IP address (e.g., `100.64.1.2`) - you'll use it to access your NAS remotely.
-   - You can also view it from your account after logging in from any browser. 
+## Known limitations
 
-## Install Tailscale on Client Devices
+- It has not been tested on real hardware yet, so there are no speed or memory figures for a board.
+- Backups do not include access control lists, and they are not encrypted.
+- The dashboard uses plain HTTP. Use an SSH tunnel or Tailscale to protect the connection.
+- A NAS without power or internet cannot send alerts.
+- Some USB enclosures do not pass on disk health.
+- It supports Debian only. The automated tests also run on Ubuntu, but it is not supported there.
 
-### For Windows:
+[ROADMAP.md](ROADMAP.md) lists what is planned.
 
-1. **Download Tailscale**:
-   - Go to [Tailscale Downloads](https://tailscale.com/download).
-   - Download the Windows installer.
+## Common questions
 
-2. **Install Tailscale**:
-   - Run the installer.
-   - Follow the installation wizard.
+**Do I need OpenMediaVault?** No. The command works on plain Debian too.
 
-3. **Sign in**:
-   - Open Tailscale from the Start menu or system tray.
-   - Sign in with your Tailscale account.
-   - The device will be added to your Tailscale network.
+**Will it change my settings or files?** No command changes system settings, OpenMediaVault or your
+existing files. Backups go to the drive you choose, and a restore always creates a new folder.
+Old backups are deleted only if you set a limit.
 
-### For Mobile Devices (iOS/Android):
+**Is a backup on the same SSD enough?** No. It is lost together with the SSD, so OrangeNAS refuses
+to make one unless you allow it.
 
-1. **Download Tailscale**:
-   - Install Tailscale from App Store (iOS) or Google Play Store (Android).
+**Is my Tailscale address public?** No. It works only for devices in your own Tailscale network.
 
-2. **Sign in**:
-   - Open the app and sign in with your Tailscale account.
-   - The device will be added to your Tailscale network.
+**Why does `health` list things under "Not checked"?** So that "OK" never hides something it could
+not look at. Disk health, for example, needs `sudo`.
 
-## Access NAS Remotely via Tailscale
+## Contributing
 
-### Access OpenMediaVault Web Interface
+Reports from real boards are the most useful contribution right now. Follow the
+[hardware test checklist](docs/hardware-testing.md) and open an issue with the result.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to work on the code and the guides.
 
-1. **Get the Tailscale IP (Public IP)** of your Orange PI:
-   - SSH into Orange PI and run: `sudo tailscale ip -4`
-   - Or check the Tailscale admin console at [https://login.tailscale.com/admin/machines](https://login.tailscale.com/admin/machines)
+## License
 
-2. **Access the web interface**:
-   - Open a web browser on any device connected to your Tailscale network.
-   - Navigate to: `http://TAILSCALE_IP/#/login`
-   - Example: `http://100.64.1.2/#/login`
-   - Log in with your OpenMediaVault credentials.
+[MIT](LICENSE). You may use, change and share this project, including commercially, as long as you
+keep the copyright notice.
 
-### Access SMB/CIFS Shares Remotely
+OpenMediaVault, Debian, Tailscale and the other software mentioned in the guides have their own
+licenses. None of their code is included here.
 
-1. **On Windows**:
-   - Open File Explorer.
-   - In the address bar, enter:
-   ```bash
-   \\TAILSCALE_IP
-   
-   For Example:
-       \\100.64.1.2
-   
-   To access the shared folder directly:
-       \\100.64.1.2\drive_name
-   ```
-   - Enter your NAS credentials when prompted:
-     - Username: `orangepi` (or your configured username)
-     - Password: (the password you set earlier)
+## Author
 
-2. **On Mobile Devices**:
-   - Use a file manager app that supports SMB (e.g., Files app on iOS, or apps like "File Manager" on Android).
-   - Connect to: `smb://TAILSCALE_IP`
-   - Enter your credentials.
-
-### Access FTP Remotely
-
-1. **Get the Tailscale IP** of your Orange PI.
-
-2. **Use an FTP client** (e.g., FileZilla, WinSCP, or built-in FTP in file managers):
-   - **Host**: `TAILSCALE_IP` (e.g., `100.64.1.2`)
-   - **Port**: `21` (default FTP port)
-   - **Protocol**: FTP
-   - **Username**: `orangepi` (or your configured username)
-   - **Password**: (the password you set earlier)
-
-3. **Connect** to access your FTP shares remotely.
-
-## Additional Tailscale Configuration **(Not Mandatory)**
-
-### Enable Tailscale to Start on Boot
-
-1. **SSH into Orange PI**.
-
-2. **Enable and start Tailscale service**:
-
-```bash
-sudo systemctl enable tailscaled
-sudo systemctl start tailscaled
-```
-
-3. **Verify it's running**:
-
-```bash
-sudo systemctl status tailscaled
-```
-
-### Troubleshooting
-
-**If Tailscale connection fails:**
-
-1. **Check Tailscale status**:
-   ```bash
-   sudo tailscale status
-   ```
-
-2. **Restart Tailscale service**:
-   ```bash
-   sudo systemctl restart tailscaled
-   ```
-
-3. **Re-authenticate if needed**:
-   ```bash
-   sudo tailscale up
-   ```
-
-4. **Check firewall settings**:
-   - Ensure Tailscale is allowed through any firewall on the Orange PI.
-   - Tailscale typically uses port 41641/UDP.
-
-5. **Verify both devices are online**:
-   - Check that both your Orange PI and client device show as "Online" in the Tailscale admin console.
-
-
-<p align="center"><span style="color: #FF0000; background-color: #ADD8E6; padding: 5px; border-radius: 5px;"> **Designed By Plaban Das**</span></p>
-
+Created by **Plaban Das** ([@plabandas](https://github.com/plabandas)). The
+[original notes](docs/legacy/README.md) are kept as part of the project's history.

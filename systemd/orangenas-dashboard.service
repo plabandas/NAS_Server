@@ -1,0 +1,39 @@
+[Unit]
+Description=OrangeNAS dashboard
+Documentation=https://github.com/plabandas/NAS_Server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/orangenas dashboard
+Restart=on-failure
+RestartSec=30
+
+# A user without any rights of its own, made by install.sh. systemd hands it the hashed password.
+# Do not use DynamicUser= instead: D-Bus then closes the connection, and the state of the services
+# cannot be read. This was seen on Debian 12 and Ubuntu 26.04.
+User=orangenas
+Environment=HOME=/nonexistent
+LoadCredential=dashboard-password:/etc/orangenas/dashboard-password
+
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
