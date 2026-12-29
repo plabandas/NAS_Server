@@ -24,11 +24,106 @@ jobs:
       - run: python -m pip install ".[dev]"
       - run: ruff check src tests
       - run: ruff format --check src tests
-      - run: pytest
+      # Without rsync the backup tests would be skipped, not failed.
+      - run: rsync --version
+      - run: pytest -rs
 
-      - name: Build and run the single-file version
+  system:
+    name: Install and use on a real system
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install --yes rsync shellcheck smartmontools
+      - run: shellcheck scripts/*.sh
+
+      - name: A dry run changes nothing
         run: |
-          python -m zipapp src --main orangenas.cli:run --python "/usr/bin/env python3" --output orangenas.pyz
-          ./orangenas.pyz version
-          ./orangenas.pyz status
-          ./orangenas.pyz status --json | python -m json.tool > /dev/null
+          ./scripts/install.sh --dry-run
+          test ! -e /usr/local/bin/orangenas
+
+      - name: Install
+        run: |
+          sudo ./scripts/install.sh --yes
+          orangenas version
+          orangenas status
+          systemd-analyze verify --recursive-errors=no /etc/systemd/system/orangenas-*
+
+      # Two image files stand in for drives. They exist only on this throwaway machine.
+      - name: Prepare two drives and a configuration
+        run: |
+          for name in data backup; do
+            truncate --size 200M "/tmp/$name.img"
+            mkfs.ext4 -q "/tmp/$name.img"
+            sudo mkdir -p "/srv/$name"
+            sudo mount -o loop "/tmp/$name.img" "/srv/$name"
+          done
+          sudo mkdir /srv/data/photos /srv/backup/copies
+          echo holiday | sudo tee /srv/data/photos/a.txt
+          sudo tee /etc/orangenas/config.toml <<'EOF'
+          [storage]
+          expected_mounts = ["/srv/data"]
+          [backup]
+          destination = "/srv/backup/copies"
+          save_settings = true
+          [backup.jobs.photos]
+          source = "/srv/data/photos"
+          EOF
+          orangenas config
+
+      - name: Back up, check and restore
+        run: |
+          sudo systemctl start orangenas-backup.service
+          sudo orangenas backup --list
+          sudo orangenas backup --verify
+          sudo orangenas restore photos --yes --to /srv/data/restored
+          sudo diff --recursive /srv/data/photos /srv/data/restored
+
+      - name: Refuse to back up when the backup drive is missing
+        run: |
+          sudo umount /srv/backup
+          sudo mkdir /srv/backup/copies
+          if sudo orangenas backup photos; then exit 1; fi
+          test -z "$(sudo ls -A /srv/backup/copies)"
+          sudo rmdir /srv/backup/copies
+          sudo mount -o loop /tmp/backup.img /srv/backup
+          sudo orangenas backup photos
+
+      - name: Scheduled check
+        run: |
+          sudo systemctl start orangenas-monitor.service
+          test -s /run/orangenas/disk-health.json
+          sudo orangenas logs
+          # The service sees read-only folders, which must not look like a failing system card.
+          if sudo grep root-read-only /var/lib/orangenas/alerts.json; then exit 1; fi
+
+      - name: Dashboard
+        run: |
+          sudo systemctl start orangenas-dashboard.service
+          curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-connrefused \
+            --output snapshot.json http://127.0.0.1:8480/api/snapshot
+          python3 - <<'EOF'
+          import json
+          with open("snapshot.json") as file:
+              data = json.load(file)
+          assert data["system"]["hostname"] and data["system"]["memory"], data["system"]
+          for section in ("storage", "network", "services"):
+              assert data[section]["error"] is None, data[section]
+          assert {backup["last_result"] for backup in data["backups"]} == {"ok"}, data["backups"]
+          assert "root-read-only" not in str(data["health"]), data["health"]
+          EOF
+          process=$(systemctl show --property MainPID --value orangenas-dashboard.service)
+          test "$(stat --format %u "/proc/$process")" -ne 0
+
+      - name: Uninstall
+        run: |
+          sudo ./scripts/uninstall.sh --yes --purge
+          test ! -e /usr/local/bin/orangenas
+          test ! -e /etc/orangenas
+          test ! -e /var/lib/orangenas
+          test -z "$(find /etc/systemd/system -name 'orangenas-*')"
+          sudo test -d /srv/backup/copies/orangenas/photos
+
+      - name: Show the services' messages
+        if: failure()
+        run: sudo journalctl --no-pager --unit 'orangenas-*'
