@@ -37,10 +37,13 @@ from the OMV plugin developers comes in one file per release:
 |---|---|---|
 | Orange Pi Zero 2 (1 GB), vendor Debian 12 image, OMV 7 | Used by the author | Not tested yet |
 | Orange Pi Zero 2, Armbian Debian 13, OMV 8 | Not tested yet | Not tested yet |
+| Virtual machine (amd64), Debian 12 or 13, without OMV | Not tested yet | Works |
 | Other boards and PCs | Not tested yet | Not tested yet |
 
-So far the toolkit has only been run against sample data in its automated tests. If you run it on
-real hardware, please report the result using [hardware-testing.md](hardware-testing.md).
+In the virtual machines, the toolkit was installed, used for backups, restores, checks and the
+dashboard, restarted and removed. Disk health and temperature could not be tested there, because a
+virtual machine has neither. If you run it on real hardware, please report the result using
+[hardware-testing.md](hardware-testing.md).
 
 ## Requirements of the toolkit
 

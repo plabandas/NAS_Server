@@ -176,6 +176,7 @@ on, stays in the background, and it reads values only while someone is looking a
 | Orange Pi Zero 2 (1 GB), Debian 12, OpenMediaVault 7 | Used by the author | Not tested yet |
 | Orange Pi Zero 2, Debian 13, OpenMediaVault 8 | Not tested yet | Not tested yet |
 | Orange Pi Zero 2 (512 MB) | Too little memory for OpenMediaVault | Not tested yet |
+| Virtual machine with Debian 12 or 13, without OpenMediaVault | Not tested yet | Works |
 | Other 64-bit ARM boards and PCs with Debian | Not tested yet | Not tested yet |
 
 OpenMediaVault 7 stopped receiving updates in June 2026. See
@@ -192,12 +193,12 @@ OpenMediaVault 7 stopped receiving updates in June 2026. See
 
 ## Known limitations
 
-- It has not been tested on real hardware yet, and no speed or memory figures have been measured.
+- It has not been tested on real hardware yet, so there are no speed or memory figures for a board.
 - Backups do not include access control lists, and they are not encrypted.
 - The dashboard uses plain HTTP. Use an SSH tunnel or Tailscale to protect the connection.
 - A NAS without power or internet cannot send alerts.
 - Some USB enclosures do not pass on disk health.
-- It supports Debian only. It may work on related systems, but nobody has checked.
+- It supports Debian only. The automated tests also run on Ubuntu, but it is not supported there.
 
 [ROADMAP.md](ROADMAP.md) lists what is planned.
 
