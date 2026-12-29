@@ -1,0 +1,27 @@
+[Unit]
+Description=OrangeNAS health check
+Documentation=https://github.com/plabandas/NAS_Server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/orangenas monitor
+Nice=10
+
+# Results are kept here. Disk health goes to /run, which is in memory, to spare the system card.
+StateDirectory=orangenas
+RuntimeDirectory=orangenas
+RuntimeDirectoryPreserve=yes
+
+# Reading disk health needs root, but nothing else on the system may be changed.
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictSUIDSGID=yes
+LockPersonality=yes

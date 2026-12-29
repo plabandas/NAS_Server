@@ -1,0 +1,24 @@
+[Unit]
+Description=OrangeNAS backup
+Documentation=https://github.com/plabandas/NAS_Server
+Wants=network-online.target
+After=network-online.target local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/orangenas backup
+StateDirectory=orangenas
+
+# File sharing should stay quick while a backup runs.
+Nice=15
+IOSchedulingClass=idle
+
+# Root is needed to read every user's files. The system folders stay read-only.
+ProtectSystem=full
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=yes
