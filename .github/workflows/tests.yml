@@ -113,7 +113,7 @@ jobs:
           assert "root-read-only" not in str(data["health"]), data["health"]
           EOF
           process=$(systemctl show --property MainPID --value orangenas-dashboard.service)
-          test "$(stat --format %u "/proc/$process")" -ne 0
+          test "$(stat --format %U "/proc/$process")" = orangenas
 
       - name: Uninstall
         run: |
@@ -122,6 +122,7 @@ jobs:
           test ! -e /etc/orangenas
           test ! -e /var/lib/orangenas
           test -z "$(find /etc/systemd/system -name 'orangenas-*')"
+          if getent passwd orangenas; then exit 1; fi
           sudo test -d /srv/backup/copies/orangenas/photos
 
       - name: Show the services' messages

@@ -34,7 +34,7 @@ fixes.
 ## The dashboard
 
 - It has no function that changes anything, and refuses to run as root. Its service uses a
-  temporary user without rights.
+  separate user that has no rights and cannot log in.
 - Only a salted scrypt hash of the password is stored. Wrong passwords are slowed down and logged.
 - It sends strict security headers, loads nothing from other sites, and never treats names of
   disks or files as code. Without a password, it answers only to `localhost`, which stops other web

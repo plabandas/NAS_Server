@@ -79,7 +79,7 @@ change firewall rules.
 - **Disk health comes from the scheduled check**, because reading it needs root and the dashboard
   has no such rights. Turn the check on with
   `sudo systemctl enable --now orangenas-monitor.timer`.
-- **It runs as a temporary user without rights**, and refuses to run as root.
+- **It runs as a separate user without rights**, and refuses to run as root.
 - The page loads nothing from the internet.
 
 ## If it does not open

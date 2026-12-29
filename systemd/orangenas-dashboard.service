@@ -9,8 +9,10 @@ ExecStart=/usr/local/bin/orangenas dashboard
 Restart=on-failure
 RestartSec=30
 
-# A temporary user without any rights of its own. systemd hands it the hashed password.
-DynamicUser=yes
+# A user without any rights of its own, made by install.sh. systemd hands it the hashed password.
+# Do not use DynamicUser= instead: D-Bus then closes the connection, and the state of the services
+# cannot be read. This was seen on Debian 12 and Ubuntu 26.04.
+User=orangenas
 Environment=HOME=/nonexistent
 LoadCredential=dashboard-password:/etc/orangenas/dashboard-password
 

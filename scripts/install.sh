@@ -1,11 +1,13 @@
 #!/bin/sh
 # Install the orangenas command from this folder. Run it with --dry-run first to see the plan.
 #
-# It adds one program, one example of the configuration and a few systemd units. It does not
-# download anything, install packages, start services, open ports or touch any drive.
+# It adds one program, a configuration file, a few systemd units and a system user without rights
+# for the dashboard. It does not download anything, install packages, start services, open ports or
+# touch any drive.
 
 set -eu
 umask 022
+PATH=$PATH:/usr/sbin:/sbin # missing after a plain "su"
 
 python=/usr/bin/python3
 destdir=${DESTDIR:-}
@@ -13,6 +15,8 @@ program=$destdir/usr/local/bin/orangenas
 config_dir=$destdir/etc/orangenas
 unit_dir=$destdir/etc/systemd/system
 log=$destdir/var/log/orangenas-install.log
+user=orangenas
+user_comment="OrangeNAS dashboard"
 dry_run=no
 assume_yes=no
 
@@ -86,6 +90,16 @@ elif [ -e "$program" ]; then
     action="Update"
 fi
 
+# The comment tells our own user from a person who happens to have the same name.
+create_user=no
+if [ -z "$destdir" ]; then
+    case $(getent passwd "$user" || true) in
+        '') create_user=yes ;;
+        *":$user_comment:"*) ;;
+        *) fail "there is already a user called $user, which this script did not make" ;;
+    esac
+fi
+
 echo "This will:"
 echo "  - $action $program"
 if [ -e "$config_dir/config.toml" ]; then
@@ -96,6 +110,9 @@ fi
 for unit in "$source_dir"/systemd/orangenas-*; do
     echo "  - Install $unit_dir/${unit##*/} (not started)"
 done
+if [ "$create_user" = yes ]; then
+    echo "  - Create the system user $user, which cannot log in, to run the dashboard"
+fi
 echo "  - Write a log to $log"
 echo "Nothing will be started, downloaded or opened to the network."
 echo
@@ -115,6 +132,13 @@ if [ "$assume_yes" = no ]; then
         y | Y | yes | YES) ;;
         *) echo "Nothing was changed."; exit 0 ;;
     esac
+fi
+
+# First, because nothing is installed yet if it fails.
+if [ "$create_user" = yes ]; then
+    useradd --system --user-group --no-create-home --home-dir /nonexistent \
+        --shell /usr/sbin/nologin --comment "$user_comment" "$user"
+    say "Created the system user $user"
 fi
 
 mkdir -p "${program%/*}" "$config_dir" "$unit_dir" "${log%/*}"

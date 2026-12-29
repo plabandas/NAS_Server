@@ -2,6 +2,7 @@
 # Remove what install.sh added. Backups and your own files are never touched.
 
 set -eu
+PATH=$PATH:/usr/sbin:/sbin # missing after a plain "su"
 
 destdir=${DESTDIR:-}
 program=$destdir/usr/local/bin/orangenas
@@ -12,6 +13,7 @@ runtime_dir=$destdir/run/orangenas
 log=$destdir/var/log/orangenas-install.log
 units="orangenas-monitor.timer orangenas-backup.timer orangenas-monitor.service
 orangenas-backup.service orangenas-dashboard.service"
+user=orangenas
 dry_run=no
 assume_yes=no
 purge=no
@@ -72,13 +74,21 @@ planned() {
 list=$(planned | while IFS= read -r file; do
     if [ -e "$file" ] || [ -L "$file" ]; then printf '%s\n' "$file"; fi
 done)
-if [ -z "$list" ]; then
+# Remove the user only if install.sh made it, which its comment shows.
+remove_user=no
+if [ -z "$destdir" ]; then
+    case $(getent passwd "$user" || true) in
+        *":OrangeNAS dashboard:"*) remove_user=yes ;;
+    esac
+fi
+if [ -z "$list" ] && [ "$remove_user" = no ]; then
     echo "OrangeNAS is not installed. Nothing was changed."
     exit 0
 fi
 
 echo "This will stop the OrangeNAS services and remove:"
-printf '%s\n' "$list" | sed 's/^/  - /'
+[ -z "$list" ] || printf '%s\n' "$list" | sed 's/^/  - /'
+[ "$remove_user" = no ] || echo "  - the system user $user, which ran the dashboard"
 [ "$purge" = yes ] || echo "Your configuration in $config_dir stays. Add --purge to remove it."
 echo "Your backups stay where they are."
 echo
@@ -111,9 +121,10 @@ if [ -z "$destdir" ] && [ -d /run/systemd/system ]; then
 fi
 
 printf '%s\n' "$list" | while IFS= read -r file; do
-    rm -f -- "$file"
+    if [ -n "$file" ]; then rm -f -- "$file"; fi
 done
 [ "$systemd" = no ] || systemctl daemon-reload
+[ "$remove_user" = no ] || userdel "$user"
 
 # rmdir removes a folder only if it is empty, so files that you added are safe.
 if [ "$purge" = yes ]; then

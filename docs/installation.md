@@ -34,6 +34,9 @@ The installer checks the system, shows what it will do and asks before it change
 | `/etc/systemd/system/orangenas-*` | Timers and services, which stay **off** until you turn them on |
 | `/var/log/orangenas-install.log` | A log of what was installed |
 
+It also creates a system user called `orangenas`, which runs the dashboard. This user cannot log in
+and has no rights of its own.
+
 It does not download anything, install packages, start services, open ports, or change
 OpenMediaVault's settings.
 
@@ -94,5 +97,5 @@ sudo ./scripts/uninstall.sh --dry-run
 sudo ./scripts/uninstall.sh
 ```
 
-This stops the services and removes the program. Add `--purge` to remove the configuration,
-passwords and history as well. Your backups always stay on the backup drive.
+This stops the services and removes the program and its system user. Add `--purge` to remove the
+configuration, passwords and history as well. Your backups always stay on the backup drive.
