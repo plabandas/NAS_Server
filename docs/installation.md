@@ -3,8 +3,7 @@
 These steps install the toolkit. To install OpenMediaVault itself, see
 [openmediavault.md](openmediavault.md).
 
-You need Debian 12 or newer. The toolkit has no Python dependencies, starts no background
-service, and does not change your system settings.
+You need Debian 12 or newer. The toolkit needs no other Python packages.
 
 ## Try it without installing
 
@@ -16,52 +15,84 @@ PYTHONPATH=src python3 -m orangenas environment
 PYTHONPATH=src python3 -m orangenas status
 ```
 
-## Install the command
+## Install
 
-This packs the toolkit into a single file and copies it to `/usr/local/bin`. Run it from the
-`NAS_Server` folder:
-
-```bash
-python3 -m zipapp src --main orangenas.cli:run --python "/usr/bin/env python3" --output orangenas.pyz
-sudo install -m 0755 orangenas.pyz /usr/local/bin/orangenas
-orangenas status
-```
-
-To read disk health as well, install `smartmontools` and use `sudo`:
+In the `NAS_Server` folder, look at the plan first:
 
 ```bash
-sudo apt install smartmontools
-sudo orangenas health
+./scripts/install.sh --dry-run
+sudo ./scripts/install.sh
 ```
 
-## Add a configuration file
+The installer checks the system, shows what it will do and asks before it changes anything. It adds:
 
-This is optional, but it is the only way to be told when your data drive disappears.
+| File | Purpose |
+|---|---|
+| `/usr/local/bin/orangenas` | The program, in one file |
+| `/etc/orangenas/config.toml` | The configuration, only if you do not have one yet |
+| `/etc/orangenas/dashboard-password` | Empty until you set a password for the dashboard |
+| `/etc/systemd/system/orangenas-*` | Timers and services, which stay **off** until you turn them on |
+| `/var/log/orangenas-install.log` | A log of what was installed |
+
+It does not download anything, install packages, start services, open ports, or change
+OpenMediaVault's settings.
+
+These packages are optional. They are needed for backups and disk health:
 
 ```bash
-sudo mkdir -p /etc/orangenas
-sudo cp config/config.example.toml /etc/orangenas/config.toml
-sudo nano /etc/orangenas/config.toml
-orangenas config
+sudo apt install rsync smartmontools
 ```
 
-Run `orangenas storage` to see where your drive is mounted, and add that path to
-`expected_mounts`. The last command above checks the file for mistakes.
+## Set it up
+
+1. Find the path of your data drive:
+
+   ```bash
+   orangenas storage
+   ```
+
+2. Open the configuration and add the path to `expected_mounts`. This is the only way to be told
+   when the drive disappears.
+
+   ```bash
+   sudo nano /etc/orangenas/config.toml
+   ```
+
+3. Check the file and the rest of the setup:
+
+   ```bash
+   orangenas config
+   sudo orangenas doctor
+   ```
+
+Then turn on what you need:
+
+| Feature | Command | Guide |
+|---|---|---|
+| Check the NAS every 15 minutes | `sudo systemctl enable --now orangenas-monitor.timer` | [Alerts](notifications.md) |
+| Back up every night | `sudo systemctl enable --now orangenas-backup.timer` | [Backups](backup.md) |
+| Dashboard | `sudo systemctl enable --now orangenas-dashboard` | [Dashboard](dashboard.md) |
 
 ## Update
 
 ```bash
 cd NAS_Server
 git pull
+sudo ./scripts/install.sh
 ```
 
-Then repeat [Install the command](#install-the-command).
+Your configuration stays as it is. If you use the dashboard, restart it afterwards with
+`sudo systemctl restart orangenas-dashboard`.
+
+An update replaces the files `orangenas-*.service` and `orangenas-*.timer`. Make your own changes to
+them with `sudo systemctl edit`, which keeps them in a separate file.
 
 ## Uninstall
 
 ```bash
-sudo rm /usr/local/bin/orangenas
+sudo ./scripts/uninstall.sh --dry-run
+sudo ./scripts/uninstall.sh
 ```
 
-If you created a configuration file and no longer want it, also remove `/etc/orangenas`. There is
-nothing else to clean up.
+This stops the services and removes the program. Add `--purge` to remove the configuration,
+passwords and history as well. Your backups always stay on the backup drive.

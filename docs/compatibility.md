@@ -46,7 +46,7 @@ real hardware, please report the result using [hardware-testing.md](hardware-tes
 
 - Linux with Python 3.11 or newer (included in Debian 12 and 13). No other Python packages.
 - `lsblk`, `ip` and `systemctl`, which are part of a normal Debian installation.
-- Optional: `smartmontools`, for disk health.
+- Optional: `smartmontools` for disk health, and `rsync` for backups.
 
 It does not need OpenMediaVault. If OMV is installed, the toolkit reads its version and service
 status, and never changes its settings.

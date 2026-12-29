@@ -42,6 +42,10 @@ ssh-keygen -R 192.168.0.226
 
 ## 4. Check the SSD without changing it
 
+If you have [installed OrangeNAS](installation.md) on the new system, `sudo orangenas recovery`
+shows every drive, its filesystem and whether it is mounted. It only looks, and it warns you when a
+drive probably holds files. Use it after connecting the SSD in the first step below.
+
 1. Shut down the board, connect the SSD, and start it again.
 2. List the disks:
 
@@ -109,9 +113,28 @@ able to change existing files. You can correct access in the next step with **Pe
 device with a new address. Remove the old entry from the
 [Tailscale admin console](https://login.tailscale.com/admin/machines).
 
-## 9. Check everything
+## 9. If the SSD is lost, restore a backup
 
-- [ ] `sudo orangenas health` shows no critical problems.
+Skip this step if your files are intact.
+
+1. Connect the backup drive and mount it as in step 5.
+2. [Install OrangeNAS](installation.md) and `rsync`.
+3. Enter the same `[backup]` section as before in `/etc/orangenas/config.toml`. If you had turned on
+   `save_settings`, your old file is on the backup drive: open `orangenas/settings`, then the newest
+   date, then `data/etc/orangenas`.
+4. List the copies, and restore them to the new drive:
+
+   ```bash
+   sudo orangenas backup --list
+   sudo orangenas restore photos --to /srv/dev-disk-by-uuid-NEW-DRIVE/photos
+   ```
+
+The backup drive also works without OrangeNAS. The files are in ordinary folders; see
+[what is on the backup drive](backup.md#what-is-on-the-backup-drive).
+
+## 10. Check everything
+
+- [ ] `sudo orangenas doctor` shows no failed checks.
 - [ ] Every shared folder opens from another computer, and its files are there.
 - [ ] You can create and delete a test file in each folder.
 - [ ] Everything still works after a restart.
@@ -121,7 +144,8 @@ device with a new address. Remove the old entry from the
 
 Do this today, while everything works:
 
-- Keep a second copy of important files on another device.
+- [Back up](backup.md) your files and settings to a second drive.
+- Keep another copy of files that you cannot replace in a different place.
 - Save the output of `orangenas storage` somewhere else. It includes the drive's model and mount
   path, which contains its UUID.
 - Write down your share names, user names, and the user numbers shown by `id USERNAME`.

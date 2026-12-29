@@ -10,27 +10,52 @@ Include the version (`orangenas version`), what you did, and what happened. This
 volunteer project, so there is no guaranteed response time. Only the latest version receives
 fixes.
 
-## What the `orangenas` command can do
+## What OrangeNAS can do on your NAS
 
-- **It only reads.** It reads files under `/proc`, `/sys` and `/etc`, its own configuration file,
-  and the output of `lsblk`, `ip`, `systemctl show`, `smartctl`, `dpkg` and `dpkg-query`. An
-  automated test fails if a command runs any of these tools in another way.
-- **It never uses the network.** Nothing is uploaded, and it opens no ports.
-- **It does not use a shell.** Programs are started with fixed lists of arguments, from the
-  system's own folders, with a time limit.
-- **It works without root.** Only disk health needs `sudo`.
-- **It does not touch OpenMediaVault's files.**
+- **Most commands only read.** They read files under `/proc`, `/sys` and `/etc`, and the output of
+  `lsblk`, `ip`, `systemctl show`, `smartctl`, `dpkg` and `dpkg-query`. An automated test fails if
+  one of these commands runs a tool in another way or writes a record.
+- **Backups never change the original files.** They write only to the folder you chose, and refuse
+  a drive that is missing, read-only or unsuitable. A restore always creates a new folder.
+- **It never formats, partitions, mounts or repairs a drive.**
+- **It does not use a shell.** Programs are started with lists of arguments, from the system's own
+  folders.
+- **It does not change OpenMediaVault's files, the firewall or other services.**
 
-## What its output can reveal
+## Network use
 
-The output can include your host name, IP and MAC addresses, disk models, UUIDs and mount paths.
-Read it before you post it publicly. Disk serial numbers are left out.
+- **Alerts are off by default.** When you turn them on, OrangeNAS connects to Telegram or to your
+  mail server, always encrypted and with the certificate checked.
+- **Nothing else is sent anywhere.** There is no telemetry and no check for updates.
+- **The dashboard is off by default.** Once started, only the NAS itself can open it until you
+  choose an address, and it refuses to use a network address without a password. Public addresses
+  and `0.0.0.0` are refused.
 
-## Configuration
+## The dashboard
 
-The configuration file holds limits and paths. It has no passwords or keys, and no setting can run
-a command. If you use the tool with `sudo`, keep `/etc/orangenas/config.toml` writable only by
-root.
+- It has no function that changes anything, and refuses to run as root. Its service uses a
+  temporary user without rights.
+- Only a salted scrypt hash of the password is stored. Wrong passwords are slowed down and logged.
+- It sends strict security headers, loads nothing from other sites, and never treats names of
+  disks or files as code. Without a password, it answers only to `localhost`, which stops other web
+  pages from reaching it through DNS rebinding.
+- **It uses plain HTTP.** Other devices on the same network could read the password. Use an SSH
+  tunnel or a Tailscale address to prevent that; see [the guide](docs/dashboard.md).
+
+## Where secrets are kept
+
+| File | Contents | Protection |
+|---|---|---|
+| `/etc/orangenas/config.toml` | Limits and paths. It has no passwords, and no setting can run a command. | Writable only by root |
+| `/etc/orangenas/secrets.toml` | Telegram token or mail password | You create it for root only; it is refused if others can read it |
+| `/etc/orangenas/dashboard-password` | Hash of the dashboard password | Readable only by root |
+| Backup drive | Copies of your files, and of system settings if you asked for them | Readable only by root, **not encrypted** |
+
+## What the output can reveal
+
+The output can include your host name, IP and MAC addresses, disk models, UUIDs and folder paths.
+`orangenas report` replaces these with neutral names, except for disk models. Read it before you
+post it. Disk serial numbers are never included.
 
 ## Protect the NAS itself
 

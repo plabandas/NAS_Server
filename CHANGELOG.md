@@ -6,14 +6,24 @@ This project uses [semantic versioning](https://semver.org/). Nothing has been r
 
 ### Added
 
-- The `orangenas` command, with `status`, `health`, `storage`, `temperature`, `network`,
-  `services`, `environment`, `config` and `version`. Every command only reads information and can
-  print JSON.
-- An optional configuration file for limits, required services and drives that must be mounted.
-- Automated tests, and a GitHub Actions workflow that runs them.
-- Separate guides for installation, recovery, network access, Tailscale, FTP, hardware and
-  compatibility.
-- A security policy, an audit of the original guide, and a checklist for testing on real hardware.
+- The `orangenas` command. `status`, `health`, `storage`, `temperature`, `network`, `services` and
+  `environment` show how the NAS is doing, as text or JSON.
+- `backup` and `restore`: copies on a second drive that share unchanged files, with checksums, a
+  preview, and checks that stop a backup from landing on the system card.
+- `recovery`: a read-only look at drives and shared folders after a crash.
+- `doctor`, `logs` and `report`: advice about the setup, recent events, and a report with private
+  details removed.
+- `dashboard`: a read-only web page with charts, for phones and computers, in light and dark.
+- `monitor` and `notify`: a scheduled check, and optional alerts by Telegram or email.
+- `scripts/install.sh` and `scripts/uninstall.sh`, both with a dry run, and systemd units that stay
+  off until you turn them on.
+- An optional configuration file, checked in full whenever it is used.
+- Automated tests, including real copies with rsync, and a GitHub Actions workflow that installs
+  and uses the tool on a temporary Linux system.
+- Guides for installation, recovery, backups, the dashboard, alerts, troubleshooting, network
+  access, Tailscale, FTP, hardware and compatibility.
+- A security policy, contribution guide, code of conduct and roadmap, an audit of the original
+  guide, and a checklist for testing on real hardware.
 - The MIT license.
 
 ### Changed

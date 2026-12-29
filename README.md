@@ -4,19 +4,24 @@
 ![Python 3.11 or newer](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Status: early development](https://img.shields.io/badge/status-early%20development-orange)
 
-**Guides and a small health-check tool for a home NAS built on a low-cost board.**
+**Watch, back up and recover a home NAS built on a low-cost board.**
 
 This project began as Plaban Das's notes on turning an Orange Pi Zero 2 and a 120 GB SSD into a
 file server with OpenMediaVault. It now has two parts:
 
 - **Guides** for building the NAS, connecting to it, reaching it from anywhere, and recovering
   your files when the system card fails.
-- **`orangenas`**, a command that shows how the NAS is doing and tells you what needs attention.
-  It works alongside OpenMediaVault and never changes your system.
+- **`orangenas`**, a small tool that works alongside OpenMediaVault. It tells you what needs
+  attention, makes backups to a second drive, shows the NAS in a web page, and can send you
+  alerts.
 
-> **Early development.** The `orangenas` command passes its automated tests, which use sample
-> data, but it has not been tested on a physical board yet. If you try it, please
+> **Early development.** The tool passes its automated tests, but nobody has tested it on a
+> physical board yet. Try backups with a small folder first. If you run it, please
 > [tell us how it went](docs/hardware-testing.md).
+
+![The OrangeNAS dashboard](docs/images/dashboard-sample.png)
+
+*The dashboard, showing sample data from the automated tests.*
 
 ## Find the right guide
 
@@ -26,6 +31,10 @@ file server with OpenMediaVault. It now has two parts:
 | Get my files back after a crash | [Recovery](docs/recovery.md) |
 | Open my files from Windows, Mac or a phone | [Connect to your files](docs/network-access.md) |
 | Reach my NAS away from home | [Tailscale](docs/tailscale.md) |
+| Back up my files to a second drive | [Backups](docs/backup.md) |
+| See my NAS in a web page | [Dashboard](docs/dashboard.md) |
+| Get a message when something goes wrong | [Alerts](docs/notifications.md) |
+| Find out what is wrong | [Troubleshooting](docs/troubleshooting.md) |
 | Choose hardware | [Hardware](docs/hardware.md) |
 | Know which Debian and OpenMediaVault versions work together | [Compatibility](docs/compatibility.md) |
 | Use FTP with an old device | [FTP (legacy)](docs/ftp.md) |
@@ -54,8 +63,16 @@ cd NAS_Server
 PYTHONPATH=src python3 -m orangenas status
 ```
 
-[Installation](docs/installation.md) explains how to install, update and remove the `orangenas`
-command.
+If you like it, install it. The installer shows its plan and asks before it changes anything:
+
+```bash
+./scripts/install.sh --dry-run
+sudo ./scripts/install.sh
+sudo orangenas doctor
+```
+
+[Installation](docs/installation.md) lists every file it adds, and explains how to update and remove
+it. Backups, regular checks and the dashboard stay off until you turn them on.
 
 ### What it looks like
 
@@ -87,20 +104,29 @@ Health: CRITICAL
 
 ### Commands
 
-| Command | What it shows |
+| Command | What it does |
 |---|---|
-| `orangenas status` | An overview of the system, storage, network and services |
-| `orangenas health` | Problems, and what to do about them |
-| `orangenas storage` | Disks, filesystems, free space and SMART disk health |
-| `orangenas temperature` | Temperature sensors |
-| `orangenas network` | Link state and speed, and IP addresses |
-| `orangenas services` | OpenMediaVault, SMB, SSH, Tailscale and FTP |
-| `orangenas environment` | Whether this system suits OrangeNAS and OpenMediaVault |
-| `orangenas config` | The settings in use, after checking the configuration file |
-| `orangenas version` | The installed version |
+| `orangenas status` | Shows an overview of the system, storage, network, services and backups |
+| `orangenas health` | Lists problems, and what to do about them |
+| `orangenas doctor` | Checks everything, including the setup, and gives advice |
+| `orangenas storage` | Shows disks, free space and disk health |
+| `orangenas temperature` | Shows temperature sensors |
+| `orangenas network` | Shows link state and speed, and IP addresses |
+| `orangenas services` | Shows OpenMediaVault, SMB, SSH, Tailscale and FTP |
+| `orangenas backup` | Backs up your folders, or lists and checks the copies |
+| `orangenas restore` | Copies files from a backup into a new folder |
+| `orangenas recovery` | After a crash, shows which drives and files are still there |
+| `orangenas logs` | Shows recent backups, checks and problems |
+| `orangenas report` | Prints a report without private details, to share when you ask for help |
+| `orangenas dashboard` | Shows the NAS in a web page |
+| `orangenas monitor` | Checks once and sends alerts; the timer uses this |
+| `orangenas notify` | Sends a test alert |
+| `orangenas environment` | Shows whether this system suits OrangeNAS and OpenMediaVault |
+| `orangenas config` | Checks the configuration file and shows the settings in use |
+| `orangenas version` | Shows the installed version |
 
-Add `--json` to any command to use the result in a script. Reading disk health needs `sudo`. The
-[command reference](docs/cli.md) covers exit codes, JSON and configuration.
+Add `--json` to use a result in a script. Some commands need `sudo`, for example to read disk
+health. The [command reference](docs/cli.md) covers this, and also options, exit codes and JSON.
 
 ### Configuration
 
@@ -119,23 +145,29 @@ expected_mounts = ["/srv/dev-disk-by-uuid-0a1b2c3d-1111-2222-3333-444455556666"]
 ```mermaid
 flowchart LR
     subgraph NAS["Your NAS"]
-        kernel["Linux kernel<br>/proc and /sys"]
-        tools["Standard tools<br>lsblk, ip, systemctl, smartctl"]
-        omv["OpenMediaVault<br>(optional)"]
+        sources["Linux kernel, lsblk, ip,<br>systemctl, smartctl"]
+        data[("Data drive")]
+        copies[("Backup drive")]
     end
-    host["host.py<br>the only code that<br>touches the system"]
-    collect["system, storage,<br>network, services"]
-    health["monitoring.py<br>compares with your limits"]
-    out["Text or JSON"]
+    collect["Collect, and compare<br>with your limits"]
+    backup["Backup<br>and restore"]
+    cli["Command line<br>and JSON"]
+    web["Dashboard<br>(read-only)"]
+    alerts["Alerts<br>(optional)"]
 
-    kernel --> host
-    tools --> host
-    omv -. "version and status only" .-> host
-    host --> collect --> health --> out
+    sources --> collect
+    collect --> cli
+    collect --> web
+    collect --> alerts
+    data -- "only read" --> backup
+    backup -- "new copies" --> copies
 ```
 
-It is written in Python with no other packages to install. It runs only when you call it, and
-nothing stays in the background.
+It is written in Python with no other packages to install. Backups use `rsync`. Regular checks and
+nightly backups use systemd timers, so nothing runs in between. Only the dashboard, if you turn it
+on, stays in the background, and it reads values only while someone is looking at it.
+
+[CONTRIBUTING.md](CONTRIBUTING.md#how-the-code-is-organised) describes the code.
 
 ## Compatibility
 
@@ -160,25 +192,25 @@ OpenMediaVault 7 stopped receiving updates in June 2026. See
 
 ## Known limitations
 
-- It has not been tested on real hardware yet.
-- It only runs when you call it. It does not send alerts.
+- It has not been tested on real hardware yet, and no speed or memory figures have been measured.
+- Backups do not include access control lists, and they are not encrypted.
+- The dashboard uses plain HTTP. Use an SSH tunnel or Tailscale to protect the connection.
+- A NAS without power or internet cannot send alerts.
 - Some USB enclosures do not pass on disk health.
 - It supports Debian only. It may work on related systems, but nobody has checked.
 
-## Planned, not available yet
-
-These come next, in this order. [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md) has the details.
-
-1. An installer, an uninstaller and a diagnostic command
-2. Backup, restore and a read-only recovery check
-3. A small web dashboard
-4. Optional Telegram or email alerts
+[ROADMAP.md](ROADMAP.md) lists what is planned.
 
 ## Common questions
 
 **Do I need OpenMediaVault?** No. The command works on plain Debian too.
 
-**Will it change my settings or files?** No. Every command only reads information.
+**Will it change my settings or files?** No command changes system settings, OpenMediaVault or your
+existing files. Backups go to the drive you choose, and a restore always creates a new folder.
+Old backups are deleted only if you set a limit.
+
+**Is a backup on the same SSD enough?** No. It is lost together with the SSD, so OrangeNAS refuses
+to make one unless you allow it.
 
 **Is my Tailscale address public?** No. It works only for devices in your own Tailscale network.
 
@@ -189,19 +221,7 @@ not look at. Disk health, for example, needs `sudo`.
 
 Reports from real boards are the most useful contribution right now. Follow the
 [hardware test checklist](docs/hardware-testing.md) and open an issue with the result.
-
-To work on the code, you need Python 3.11 or newer. The tests also run on Windows:
-
-```bash
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -e ".[dev]"
-pytest
-ruff check src tests
-ruff format src tests
-```
-
-On Windows, activate the environment with `.venv\Scripts\activate`.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to work on the code and the guides.
 
 ## License
 
