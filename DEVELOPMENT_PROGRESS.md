@@ -12,7 +12,7 @@ Last updated: 29 December 2026. Branch: `dev/orangenas-toolkit`.
 | 4. Backup, restore and recovery check | Done |
 | 5. Web dashboard | Done |
 | 6. Alerts and scheduled checks | Done; no message has been sent through a real Telegram or mail account |
-| 7. Tests, continuous integration and security review | Done; the fixes listed below have not run on GitHub yet |
+| 7. Tests, continuous integration and security review | Done; the workflow passes on GitHub since commit `56066ea` |
 | 8. Final documentation, measurements and release | Documentation done; measurements and release wait for a real board |
 
 **Nothing has been run on the Orange Pi yet.**
@@ -79,10 +79,9 @@ Accepted for now, and documented: the dashboard uses plain HTTP, and backups are
 
 ## Next step
 
-1. Push, and check that the workflow passes on GitHub.
-2. Run the [hardware checklist](docs/hardware-testing.md) on the Orange Pi, and measure speed and
+1. Run the [hardware checklist](docs/hardware-testing.md) on the Orange Pi, and measure speed and
    memory use.
-3. Follow the [release checklist](docs/releasing.md).
+2. Follow the [release checklist](docs/releasing.md).
 
 ## Decisions
 
