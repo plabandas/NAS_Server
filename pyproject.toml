@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "orangenas"
+description = "Lightweight, read-only health monitoring for small Debian and OpenMediaVault NAS servers"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Plaban Das" }]
+keywords = ["nas", "openmediavault", "orange-pi", "monitoring", "self-hosted"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Environment :: Console",
+    "Intended Audience :: System Administrators",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Monitoring",
+]
+dependencies = []
+dynamic = ["version"]
+
+[project.optional-dependencies]
+# ruff is pinned because formatting rules can change between versions.
+dev = ["pytest>=8", "ruff==0.17.8"]
+
+[project.scripts]
+orangenas = "orangenas.cli:run"
+
+[project.urls]
+Repository = "https://github.com/plabandas/NAS_Server"
+
+[tool.setuptools.dynamic]
+version = { attr = "orangenas.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "C4", "UP", "S", "SIM", "PTH", "RUF"]
+ignore = [
+    "S603", # commands run from fixed argument lists, never through a shell; see host.py
+    "PTH123", # open() is fine
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]

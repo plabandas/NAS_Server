@@ -1,0 +1,46 @@
+# OrangeNAS configuration. Every setting is optional; the values below are the defaults.
+#
+# Copy this file to one of these places and edit the copy:
+#   ~/.config/orangenas/config.toml   for your own user
+#   /etc/orangenas/config.toml        for everyone, including commands run with sudo
+#
+# Check your changes with: orangenas config
+
+[thresholds]
+# Degrees Celsius.
+cpu_temperature_warning = 70.0
+cpu_temperature_critical = 85.0
+
+memory_warning_percent = 85.0
+memory_critical_percent = 95.0
+swap_warning_percent = 50.0
+
+# How full a mounted filesystem may get.
+storage_warning_percent = 85.0
+storage_critical_percent = 95.0
+
+# 15-minute load average divided by the number of processor cores.
+load_warning_per_core = 2.0
+
+[storage]
+# Drives that must always be mounted. Health becomes critical when one is missing, because
+# files copied to that path would land on the system card instead.
+# Find the path with: orangenas storage
+# Example: expected_mounts = ["/srv/dev-disk-by-uuid-0a1b2c3d-1111-2222-3333-444455556666"]
+expected_mounts = []
+
+# Read SMART disk health. This needs smartmontools and root (sudo).
+smart = true
+
+# How smartctl talks to the drive. If a USB enclosure is not recognised, try "sat".
+smart_device_type = "auto"
+
+[services]
+# Services that must be running: openmediavault, web, smb, ssh, tailscale, ftp,
+# or any unit from extra_units.
+# Example: required = ["openmediavault", "smb", "ssh"]
+required = []
+
+# More systemd units to watch.
+# Example: extra_units = ["docker.service"]
+extra_units = []
