@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Sequence
+from datetime import datetime
+from typing import Any
 
-from orangenas.environment import EnvironmentReport
-from orangenas.monitoring import HealthReport, Snapshot
+from orangenas import __version__
+from orangenas.backup import Copy, Result, Verification
+from orangenas.diagnostics import Diagnosis, SupportReport
+from orangenas.environment import Check, EnvironmentReport
+from orangenas.monitoring import BackupStatus, HealthReport, Snapshot
 from orangenas.network import Interface, NetworkInfo
+from orangenas.recovery import RecoveryReport
 from orangenas.services import ServicesInfo
+from orangenas.state import Event
 from orangenas.storage import Disk, Filesystem, StorageInfo
 from orangenas.system import SystemInfo, Temperatures
 
@@ -226,6 +234,24 @@ def render_temperature(temperatures: Temperatures) -> list[str]:
     return _rows([(s.name, f"{s.celsius:g} °C") for s in temperatures.sensors], indent="")
 
 
+def _age(days: float) -> str:
+    if days < 1:
+        return "today" if days < 0.5 else "less than a day ago"
+    return "1 day ago" if round(days) == 1 else f"{round(days)} days ago"
+
+
+def _backup_rows(backups: Sequence[BackupStatus]) -> list[str]:
+    if not backups:
+        return ["  Not set up; see docs/backup.md"]
+    rows = []
+    for backup in backups:
+        text = "never backed up" if backup.age_days is None else f"last {_age(backup.age_days)}"
+        if backup.last_result == "failed":
+            text += "; the latest attempt failed"
+        rows.append((backup.job, text))
+    return _rows(rows)
+
+
 def render_status(snapshot: Snapshot, report: HealthReport, style: Style) -> list[str]:
     storage = snapshot.storage
     storage_lines = (
@@ -239,7 +265,9 @@ def render_status(snapshot: Snapshot, report: HealthReport, style: Style) -> lis
         for interface in snapshot.network.interfaces
     ]
     count = len(report.problems)
-    found = f"{count} problem{'' if count == 1 else 's'} found; " if count else ""
+    notes = [f"{count} problem{'' if count == 1 else 's'} found"] if count else []
+    if any(disk.smart is None for disk in storage.disks):
+        notes.append("disk health is not included here")
     return [
         *render_system(snapshot.system, style),
         "",
@@ -252,7 +280,10 @@ def render_status(snapshot: Snapshot, report: HealthReport, style: Style) -> lis
         style.heading("Services"),
         *render_services(snapshot.services, include_missing=False),
         "",
-        f"Health: {style.level(report.level)} ({found}disk health is not included here)",
+        style.heading("Backups"),
+        *_backup_rows(snapshot.backups),
+        "",
+        f"Health: {style.level(report.level)}" + (f" ({'; '.join(notes)})" if notes else ""),
         "Details: orangenas health",
     ]
 
@@ -264,21 +295,181 @@ def render_health(report: HealthReport, style: Style) -> list[str]:
             f"  {style.level(problem.level, 8)}  {problem.message}",
             f"{'':12}{problem.advice}",
         ]
-    if report.not_checked:
-        lines += ["", "Not checked:", *(f"  - {item}" for item in report.not_checked)]
-    return lines
+    return [*lines, *_not_checked_lines(report.not_checked)]
 
 
-def render_environment(report: EnvironmentReport, style: Style) -> list[str]:
-    width = max(len(check.name) for check in report.checks)
+def _check_lines(checks: Sequence[Check], style: Style) -> list[str]:
+    width = max((len(check.name) for check in checks), default=0)
     lines = []
-    for check in report.checks:
+    for check in checks:
         lines.append(f"{style.level(check.level, 7)}  {check.name.ljust(width)}  {check.detail}")
         if check.advice:
             lines.append(f"{'':{width + 11}}{check.advice}")
+    return lines
+
+
+def _not_checked_lines(items: Sequence[str]) -> list[str]:
+    return ["", "Not checked:", *(f"  - {item}" for item in items)] if items else []
+
+
+def render_environment(report: EnvironmentReport, style: Style) -> list[str]:
+    lines = _check_lines(report.checks, style)
     summary = {
         "ok": "This system is a good fit.",
         "warning": "This system can be used, but read the warnings above.",
         "failed": "Fix the failed checks above first.",
     }
     return [*lines, "", summary[report.level]]
+
+
+def render_diagnosis(diagnosis: Diagnosis, style: Style) -> list[str]:
+    problems = [check for check in diagnosis.checks if check.level != "ok"]
+    passed = len(diagnosis.checks) - len(problems)
+    problems.sort(key=lambda check: check.level != "failed")
+    lines = _check_lines(problems, style)
+    if lines:
+        lines.append("")
+    lines.append(f"{passed} of {len(diagnosis.checks)} checks passed. Nothing was changed.")
+    return [*lines, *_not_checked_lines(diagnosis.not_checked)]
+
+
+def render_report(report: SupportReport) -> list[str]:
+    style = Style()
+    return [
+        f"orangenas {__version__} report",
+        "Private details were replaced with names such as ADDRESS-1.",
+        "Read it before you share it, in case something was missed.",
+        "",
+        "=== Environment",
+        *render_environment(report.environment, style),
+        "",
+        "=== Status",
+        *render_status(report.snapshot, report.health, style),
+        "",
+        "=== Storage",
+        *render_storage(report.snapshot.storage, report.snapshot.missing_mounts, style),
+        "",
+        "=== Network",
+        *render_network(report.snapshot.network, style),
+        "",
+        "=== Doctor",
+        *render_diagnosis(report.diagnosis, style),
+    ]
+
+
+def render_recovery(report: RecoveryReport, style: Style) -> list[str]:
+    lines = ["This command only looks. It does not mount, repair or format anything.", ""]
+    lines += _check_lines(report.checks, style) or ["No drives were found."]
+    if report.shared_folders:
+        lines += ["", style.heading("Shared folders in OpenMediaVault")]
+        lines += _table(
+            ("NAME", "FOLDER", "STATE"),
+            [
+                (folder.name, folder.path, "found" if folder.exists else "missing")
+                for folder in report.shared_folders
+            ],
+        )
+    summary = {
+        "ok": "All drives and folders that this system knows about are in place.",
+        "warning": "Follow docs/recovery.md, and do not wipe or format a drive that has files.",
+        "unknown": "The drives could not be listed, so nothing can be said about them.",
+    }
+    return [*lines, *_not_checked_lines(report.not_checked), "", summary[report.level]]
+
+
+def _local_time(seconds: int) -> str:
+    return datetime.fromtimestamp(seconds).strftime("%Y-%m-%d %H:%M")
+
+
+def render_events(events: Sequence[Event], style: Style) -> list[str]:
+    if not events:
+        return ["Nothing has been recorded yet."]
+    lines = []
+    for event in events:
+        level = style.level(event.level, 8)
+        lines.append(f"{_local_time(event.time)}  {level}  {event.message}")
+        lines += [f"{'':28}{detail}" for detail in event.details]
+    return lines
+
+
+def render_settings(settings: dict[str, dict[str, Any]]) -> list[str]:
+    """Write settings as TOML. JSON writes numbers, text, booleans and flat lists the same way."""
+    lines = []
+    for section, values in settings.items():
+        lines += ["", f"[{section}]"]
+        tables = {key: value for key, value in values.items() if isinstance(value, dict)}
+        lines += [
+            f"{key} = {json.dumps(value, ensure_ascii=False)}"
+            for key, value in values.items()
+            if key not in tables
+        ]
+        for key, entries in tables.items():
+            for name, entry in entries.items():
+                lines += ["", f"[{section}.{key}.{name}]"]
+                lines += [f"{k} = {json.dumps(v, ensure_ascii=False)}" for k, v in entry.items()]
+    return lines
+
+
+def _copied(result: Result) -> str:
+    return f"{result.copied_files} of {result.files} files, {format_bytes(result.copied_bytes)}"
+
+
+def render_backup(result: Result) -> list[str]:
+    if result.dry_run:
+        return [
+            f"{result.job}: would copy {_copied(result)}, from {result.source}",
+            *(f"  {name}" for name in result.preview),
+            "Dry run: nothing was changed.",
+        ]
+    lines = [f"{result.job}: copied {_copied(result)}, to {result.target}"]
+    lines += [f"  Removed the old copy {name}" for name in result.removed_copies]
+    return [*lines, *(f"  {note}" for note in result.notes)]
+
+
+def render_restore(result: Result) -> list[str]:
+    if result.dry_run:
+        return [
+            f"{result.job}: {_copied(result)}, from {result.source}",
+            f"New folder: {result.target}",
+            *(f"  {name}" for name in result.preview),
+            "Nothing has been changed yet.",
+        ]
+    return [
+        f"{result.job}: restored {_copied(result)}, from {result.source}",
+        f"New folder: {result.target}",
+        "Your existing files were not changed. Check the folder, then move what you need.",
+    ]
+
+
+def render_copies(copies: dict[str, list[Copy]], style: Style) -> list[str]:
+    lines = []
+    for job, found in copies.items():
+        lines.append(style.heading(job))
+        if not found:
+            lines.append("  No finished copies")
+            continue
+        lines += _table(
+            ("COPY", "MADE", "FILES", "CHECKSUMS"),
+            [
+                (
+                    copy.name,
+                    _local_time(copy.created),
+                    str(copy.files),
+                    "yes" if copy.has_checksums else "no",
+                )
+                for copy in found
+            ],
+        )
+    return lines
+
+
+def render_verification(result: Verification, style: Style) -> list[str]:
+    level = style.level("ok" if result.ok else "critical")
+    lines = [f"{level}  {result.job}, copy {result.copy}: {result.checked} files checked"]
+    for title, names in (("Damaged", result.damaged), ("Missing", result.missing)):
+        lines += [f"  {title}: {name}" for name in names[:20]]
+        if len(names) > 20:
+            lines.append(f"  {title}: {len(names) - 20} more")
+    if not result.ok:
+        lines.append("  Do not rely on this copy. Check the drive, then make a new backup.")
+    return lines

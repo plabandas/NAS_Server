@@ -23,6 +23,16 @@ _BAD_SECTOR_ATTRIBUTES = {5: "reallocated", 197: "pending", 198: "uncorrectable"
 
 
 @dataclass(frozen=True)
+class Mount:
+    """One line of the kernel's mount table. ``device`` is its major:minor number."""
+
+    mountpoint: str
+    type: str
+    device: str
+    read_only: bool
+
+
+@dataclass(frozen=True)
 class SmartHealth:
     """``status`` is passed, failed, standby or unavailable; ``reason`` explains the last two."""
 
@@ -70,14 +80,30 @@ class StorageInfo:
         return list(unique.values())
 
 
-def read_mounts(host: Host) -> dict[str, set[str]]:
-    """Map each mountpoint to its mount options."""
-    mounts: dict[str, set[str]] = {}
-    for line in (host.read_text("/proc/self/mounts") or "").splitlines():
-        fields = line.split()
-        if len(fields) >= 4:
-            mountpoint = _OCTAL_ESCAPE.sub(lambda match: chr(int(match[1], 8)), fields[1])
-            mounts[mountpoint] = set(fields[3].split(","))
+def _decode_path(text: str) -> str:
+    """Undo the kernel's escaping of spaces in the mount table."""
+    return _OCTAL_ESCAPE.sub(lambda match: chr(int(match[1], 8)), text)
+
+
+def read_mounts(host: Host) -> dict[str, Mount]:
+    """Map each mountpoint to what is mounted there now.
+
+    A filesystem counts as read-only only if the filesystem itself is. A systemd service with
+    ProtectSystem sees every folder as read-only, and that must not raise an alarm.
+    """
+    mounts: dict[str, Mount] = {}
+    for line in (host.read_text("/proc/self/mountinfo") or "").splitlines():
+        before, separator, after = line.partition(" - ")
+        left, right = before.split(" "), after.split(" ")
+        if separator and len(left) >= 6 and len(right) >= 3:
+            mountpoint = _decode_path(left[4])
+            # A later line hides an earlier one with the same mountpoint.
+            mounts[mountpoint] = Mount(
+                mountpoint=mountpoint,
+                type=right[0],
+                device=left[2],
+                read_only="ro" in right[2].split(","),
+            )
     return mounts
 
 
@@ -103,7 +129,7 @@ def _walk(device: dict[str, Any]) -> Iterator[dict[str, Any]]:
         yield from _walk(child)
 
 
-def _filesystem(host: Host, device: dict[str, Any], mounts: dict[str, set[str]]) -> Filesystem:
+def _filesystem(host: Host, device: dict[str, Any], mounts: dict[str, Mount]) -> Filesystem:
     mountpoints = [
         point
         for point in device.get("mountpoints") or []
@@ -112,7 +138,7 @@ def _filesystem(host: Host, device: dict[str, Any], mounts: dict[str, set[str]])
     # Bind mounts add extra entries; the shortest path is the real mount.
     mountpoint = min(mountpoints, key=len) if mountpoints else None
     usage = host.usage(mountpoint) if mountpoint else None
-    options = mounts.get(mountpoint) if mountpoint else None
+    mount = mounts.get(mountpoint) if mountpoint else None
     return Filesystem(
         device=str(device.get("path") or device.get("name")),
         type=_text(device.get("fstype")),
@@ -120,7 +146,7 @@ def _filesystem(host: Host, device: dict[str, Any], mounts: dict[str, set[str]])
         uuid=_text(device.get("uuid")),
         size_bytes=_integer(device.get("size")),
         mountpoint=mountpoint,
-        read_only="ro" in options if options is not None else None,
+        read_only=mount.read_only if mount else None,
         total_bytes=usage.total_bytes if usage else None,
         used_bytes=usage.used_bytes if usage else None,
         available_bytes=usage.available_bytes if usage else None,

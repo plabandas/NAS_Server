@@ -59,6 +59,7 @@ TOOLS = {
     "ip": ("iproute2", "reads network addresses", True),
     "systemctl": ("systemd", "reads service status", True),
     "smartctl": ("smartmontools", "reads disk health", False),
+    "rsync": ("rsync", "copies files for backups", False),
 }
 
 

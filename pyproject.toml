@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "orangenas"
-description = "Lightweight, read-only health monitoring for small Debian and OpenMediaVault NAS servers"
+description = "Lightweight monitoring, backup and recovery tools for small Debian and OpenMediaVault NAS servers"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -37,6 +37,9 @@ version = { attr = "orangenas.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+orangenas = ["web/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -44,3 +44,57 @@ required = []
 # More systemd units to watch.
 # Example: extra_units = ["docker.service"]
 extra_units = []
+
+[backup]
+# A folder on a separate drive. Create the folder yourself, once, while the drive is mounted.
+# Example: destination = "/srv/dev-disk-by-uuid-99998888-7777-6666-5555-444433332222/backup"
+destination = ""
+
+# How many copies of each job to keep. When there are more, the oldest are deleted.
+# 0 keeps every copy, so nothing is ever deleted.
+keep = 0
+
+# Warn when the last good backup is older than this. 0 turns the warning off.
+max_age_days = 7
+
+# Record a checksum for every file, so that "orangenas backup --verify" can find damage.
+checksums = true
+
+# Also back up the settings of OpenMediaVault and OrangeNAS. They contain passwords, so keep
+# the backup drive in a safe place.
+save_settings = false
+
+# Allow a copy on the same drive. It helps against deleting a file by mistake, but not against
+# losing the drive.
+allow_same_filesystem = false
+
+# One section for each folder to back up. Choose your own name in place of "photos".
+# Exclude patterns use the rules of rsync. See docs/backup.md.
+#
+# [backup.jobs.photos]
+# source = "/srv/dev-disk-by-uuid-0a1b2c3d-1111-2222-3333-444455556666/photos"
+# exclude = ["*.tmp", "/cache/"]
+
+[dashboard]
+# Only this device can open the page by default. To use it from other devices, enter the NAS's
+# own address on your home network or tailnet, and set a password first. See docs/dashboard.md.
+listen = "127.0.0.1"
+port = 8480
+
+# How often an open page asks for new values.
+refresh_seconds = 10
+
+[notifications]
+# Passwords and tokens go in secrets.toml, never in this file. See docs/notifications.md.
+telegram = false
+email = false
+
+# Send only "critical" problems, or "warning" and "critical".
+minimum_level = "warning"
+
+# Repeat an unsolved problem after this many hours.
+cooldown_hours = 12
+
+# Also send a message when a backup succeeds, and when the NAS has restarted.
+backup_success = false
+restart = true

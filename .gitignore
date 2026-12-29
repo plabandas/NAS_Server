@@ -12,6 +12,8 @@ dist/
 
 # Real settings and secrets never belong in the repository
 /config/config.toml
+secrets.toml
+dashboard-password
 *.env
 
 # Editors and operating systems

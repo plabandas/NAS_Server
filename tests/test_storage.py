@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from conftest import DATA_MOUNT, SMART_PASSED, result
+from conftest import DATA_MOUNT, SMART_PASSED, mount_table, result
 from orangenas.host import CommandResult, FilesystemUsage
-from orangenas.storage import read_mounts, read_smart, read_storage
+from orangenas.storage import Mount, read_mounts, read_smart, read_storage
 
 
 def test_lists_disks_and_ignores_compressed_ram(nas):
@@ -60,8 +60,21 @@ def test_unreadable_lsblk_output_is_explained(nas):
 
 
 def test_mountpoints_with_spaces_are_decoded(nas):
-    nas.write("/proc/self/mounts", "/dev/sda1 /srv/my\\040disk ext4 ro,relatime 0 0\n")
-    assert read_mounts(nas) == {"/srv/my disk": {"ro", "relatime"}}
+    nas.write("/proc/self/mountinfo", mount_table(("/srv/my disk", "ext4", "8:1", "ro,relatime")))
+    assert read_mounts(nas) == {"/srv/my disk": Mount("/srv/my disk", "ext4", "8:1", True)}
+
+
+def test_a_protected_service_does_not_see_a_failing_card(nas):
+    # Inside a systemd sandbox the mount is read-only while the filesystem itself is not.
+    nas.write(
+        "/proc/self/mountinfo", "30 1 179:1 / / ro,relatime shared:1 - ext4 /dev/mmcblk0p1 rw\n"
+    )
+    assert read_mounts(nas)["/"].read_only is False
+
+
+def test_damaged_mount_lines_are_skipped(nas):
+    nas.write("/proc/self/mountinfo", "30 1\n\nnonsense - x\n")
+    assert read_mounts(nas) == {}
 
 
 def test_usage_matches_df_rounding():

@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import platform
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -96,7 +97,17 @@ class Host:
             return []
 
     def exists(self, absolute: str) -> bool:
-        return self.path(absolute).exists()
+        try:
+            return self.path(absolute).exists()
+        except OSError:
+            return False
+
+    def file_mode(self, path: Path) -> int | None:
+        """Permission bits of one of our own files, given its real path."""
+        try:
+            return stat.S_IMODE(path.stat().st_mode)
+        except OSError:
+            return None
 
     def usage(self, mountpoint: str) -> FilesystemUsage | None:
         try:
@@ -112,7 +123,9 @@ class Host:
     def which(self, command: str) -> str | None:
         return shutil.which(command, path=SEARCH_PATH)
 
-    def run(self, args: Sequence[str], timeout: float = COMMAND_TIMEOUT_SECONDS) -> CommandResult:
+    def run(
+        self, args: Sequence[str], timeout: float | None = COMMAND_TIMEOUT_SECONDS
+    ) -> CommandResult:
         """Run a command from an argument list. No shell is ever involved."""
         executable = self.which(args[0])
         if executable is None:

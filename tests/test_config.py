@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import tomllib
 from pathlib import Path
 
@@ -20,8 +21,16 @@ def problems(data):
 def test_example_file_lists_every_setting_with_its_default():
     data = tomllib.loads(EXAMPLE.read_text(encoding="utf-8"))
     listed = [f"{section}.{key}" for section, values in data.items() for key in values]
-    assert listed == config.setting_names()
+    assert listed == [name for name in config.setting_names() if name != "backup.jobs"]
     assert parse_config(data) == Config()
+
+
+def test_backup_example_in_the_example_file_is_valid():
+    text = EXAMPLE.read_text(encoding="utf-8")
+    block = text[text.index("# [backup.jobs.photos]") :].split("\n\n", 1)[0]
+    data = tomllib.loads(re.sub(r"^# ", "", block, flags=re.MULTILINE))
+    data["backup"]["destination"] = "/srv/backup"
+    assert parse_config(data).backup.jobs["photos"].exclude == ["*.tmp", "/cache/"]
 
 
 def test_every_setting_has_a_validator():
@@ -113,3 +122,50 @@ def test_permission_error_is_reported(tmp_path, monkeypatch):
     monkeypatch.setattr("builtins.open", refuse)
     with pytest.raises(ConfigError, match="Permission denied"):
         load_config(tmp_path / "secret.toml")
+
+
+def job(**values):
+    return {"backup": {"destination": "/srv/backup", "jobs": {"photos": values}}}
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        job(),
+        job(source="photos"),
+        job(source="/srv/../etc"),
+        job(source="/"),
+        job(source="/srv/photos", exclude="*.tmp"),
+        job(source="/srv/photos", exclude=[""]),
+        job(source="/srv/photos", sorce="/x"),
+        {"backup": {"destination": "/srv/backup", "jobs": {"../etc": {"source": "/srv/x"}}}},
+        {"backup": {"destination": "/srv/backup", "jobs": {"settings": {"source": "/srv/x"}}}},
+        {"backup": {"destination": "/srv/backup", "jobs": {"photos": "/srv/x"}}},
+        {"backup": {"jobs": {"photos": {"source": "/srv/photos"}}}},
+        {"backup": {"save_settings": True}},
+        {"backup": {"destination": "backup"}},
+        {"backup": {"keep": -1}},
+        {"backup": {"keep": True}},
+    ],
+)
+def test_unsafe_backup_settings_are_refused(data):
+    assert problems(data)
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "::1", "192.168.0.5", "10.1.2.3", "100.64.1.2"])
+def test_dashboard_may_use_private_addresses(address):
+    assert parse_config({"dashboard": {"listen": address}}).dashboard.listen == address
+
+
+@pytest.mark.parametrize(
+    "address",
+    ["0.0.0.0", "::", "8.8.8.8", "224.0.0.1", "nas.local", "", 5],  # noqa: S104 - refused
+)
+def test_dashboard_refuses_every_other_address(address):
+    assert problems({"dashboard": {"listen": address}})
+
+
+def test_notification_settings():
+    assert problems({"notifications": {"minimum_level": "loud"}})
+    assert problems({"notifications": {"cooldown_hours": 0}})
+    assert problems({"notifications": {"bot_token": "x"}})

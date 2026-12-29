@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>OrangeNAS</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23f47230'/%3E%3Cpath d='M4 5h8M4 8h8M4 11h8' stroke='%23191919' stroke-width='1.5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="hostname">OrangeNAS</h1>
+    <p id="machine" class="secondary"></p>
+  </div>
+  <div class="controls">
+    <p id="updated" class="secondary" role="status">Loading…</p>
+    <label>Theme
+      <select id="theme">
+        <option value="">Same as device</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </label>
+  </div>
+</header>
+
+<main id="main" hidden>
+  <section class="card wide" aria-labelledby="health-title">
+    <h2 id="health-title">Health</h2>
+    <p id="health-level" class="headline"></p>
+    <ul id="problems" class="problems"></ul>
+    <details id="not-checked">
+      <summary></summary>
+      <ul></ul>
+    </details>
+  </section>
+
+  <section class="tiles wide" id="tiles" aria-label="Overview"></section>
+
+  <section class="card" aria-labelledby="cpu-title">
+    <h2 id="cpu-title">Processor use</h2>
+    <div id="cpu-chart" class="chart"></div>
+  </section>
+
+  <section class="card" aria-labelledby="memory-title">
+    <h2 id="memory-title">Memory use</h2>
+    <div id="memory-chart" class="chart"></div>
+  </section>
+
+  <section class="card wide" aria-labelledby="storage-title">
+    <h2 id="storage-title">Storage</h2>
+    <div id="filesystems"></div>
+    <div class="scroll"><table id="disks"></table></div>
+  </section>
+
+  <section class="card" aria-labelledby="backups-title">
+    <h2 id="backups-title">Backups</h2>
+    <div id="backups"></div>
+  </section>
+
+  <section class="card" aria-labelledby="services-title">
+    <h2 id="services-title">Services</h2>
+    <div id="services"></div>
+  </section>
+
+  <section class="card wide" aria-labelledby="network-title">
+    <h2 id="network-title">Network</h2>
+    <div class="scroll"><table id="network"></table></div>
+  </section>
+</main>
+
+<footer class="secondary">
+  <p id="version"></p>
+  <p>This page only shows information. It cannot change anything on the NAS.</p>
+  <noscript>This page needs JavaScript. The same information is in the command: orangenas status</noscript>
+</footer>
+</body>
+</html>

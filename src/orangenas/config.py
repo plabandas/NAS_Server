@@ -7,6 +7,7 @@ full, and every problem is reported at once, so a typo never silently disables a
 from __future__ import annotations
 
 import difflib
+import ipaddress
 import math
 import os
 import re
@@ -31,6 +32,8 @@ SMART_DEVICE_TYPES = (
     "usbprolific",
     "usbsunplus",
 )
+SETTINGS_JOB = "settings"
+_JOB_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,40}")
 _UNIT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_.@\\-]*\.(service|socket|timer|mount)")
 
 
@@ -69,10 +72,47 @@ class ServiceSettings:
 
 
 @dataclass(frozen=True)
+class BackupJob:
+    source: str
+    exclude: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class BackupSettings:
+    destination: str = ""
+    keep: int = 0
+    max_age_days: int = 7
+    checksums: bool = True
+    save_settings: bool = False
+    allow_same_filesystem: bool = False
+    jobs: dict[str, BackupJob] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class DashboardSettings:
+    listen: str = "127.0.0.1"
+    port: int = 8480
+    refresh_seconds: int = 10
+
+
+@dataclass(frozen=True)
+class NotificationSettings:
+    telegram: bool = False
+    email: bool = False
+    minimum_level: str = "warning"
+    cooldown_hours: int = 12
+    backup_success: bool = False
+    restart: bool = True
+
+
+@dataclass(frozen=True)
 class Config:
     thresholds: Thresholds = field(default_factory=Thresholds)
     storage: StorageSettings = field(default_factory=StorageSettings)
     services: ServiceSettings = field(default_factory=ServiceSettings)
+    backup: BackupSettings = field(default_factory=BackupSettings)
+    dashboard: DashboardSettings = field(default_factory=DashboardSettings)
+    notifications: NotificationSettings = field(default_factory=NotificationSettings)
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -88,6 +128,15 @@ def _number(low: float, high: float) -> Validator:
         if not math.isfinite(value) or not low <= value <= high:
             return f"must be between {low:g} and {high:g}"
         return None
+
+    return check
+
+
+def _integer(low: int, high: int) -> Validator:
+    def check(value: Any) -> str | None:
+        if isinstance(value, bool) or not isinstance(value, int):
+            return "must be a whole number"
+        return None if low <= value <= high else f"must be between {low} and {high}"
 
     return check
 
@@ -109,6 +158,58 @@ def _mountpoint(value: str) -> str | None:
     path = PurePosixPath(value)
     if not path.is_absolute() or ".." in path.parts:
         return f'"{value}" must be a full path such as "/srv/dev-disk-by-uuid-1234"'
+    return None
+
+
+def _optional_path(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return "must be text"
+    return _mountpoint(value) if value else None
+
+
+def _choice(*choices: str) -> Validator:
+    return lambda value: None if value in choices else f"must be one of {', '.join(choices)}"
+
+
+def _exclude(value: str) -> str | None:
+    return None if value.strip() and "\n" not in value else "must not contain empty patterns"
+
+
+def _jobs(value: Any) -> str | None:
+    if not isinstance(value, dict):
+        return "must be sections such as [backup.jobs.photos]"
+    for name, job in value.items():
+        if not _JOB_NAME.fullmatch(name) or name == SETTINGS_JOB:
+            return (
+                f'"{name}" cannot be used as a name; use small letters, digits, "-" and "_", '
+                f'and not "{SETTINGS_JOB}"'
+            )
+        if not isinstance(job, dict):
+            return f"{name} must be a section such as [backup.jobs.{name}]"
+        if unknown := [key for key in job if key not in ("source", "exclude")]:
+            return f"{name}.{unknown[0]}: {_unknown(unknown[0], ['source', 'exclude'])}"
+        source = job.get("source")
+        if not isinstance(source, str) or not source:
+            return f"{name} needs a source, the full path of the folder to back up"
+        problem = _mountpoint(source) or _strings(_exclude)(job.get("exclude", []))
+        if problem:
+            return f"{name}: {problem}"
+        if source.rstrip("/") == "":
+            return f"{name}: the whole system cannot be backed up; choose a folder"
+    return None
+
+
+def _listen(value: Any) -> str | None:
+    """Accept one address of this machine that cannot be reached from the internet."""
+    try:
+        address = ipaddress.ip_address(value if isinstance(value, str) else "")
+    except ValueError:
+        return 'must be an IP address such as "127.0.0.1"'
+    if address.is_unspecified:
+        return "must be one specific address, so that you choose who can connect"
+    tailscale = address.version == 4 and address in ipaddress.ip_network("100.64.0.0/10")
+    if address.is_multicast or not (address.is_private or tailscale):
+        return "must not be a public address; use Tailscale or an SSH tunnel for remote access"
     return None
 
 
@@ -144,11 +245,36 @@ _VALIDATORS: dict[str, dict[str, Validator]] = {
         "required": _strings(lambda value: None),
         "extra_units": _strings(_unit),
     },
+    "backup": {
+        "destination": _optional_path,
+        "keep": _integer(0, 1000),
+        "max_age_days": _integer(0, 3650),
+        "checksums": _boolean,
+        "save_settings": _boolean,
+        "allow_same_filesystem": _boolean,
+        "jobs": _jobs,
+    },
+    "dashboard": {
+        "listen": _listen,
+        "port": _integer(1024, 65535),
+        "refresh_seconds": _integer(2, 3600),
+    },
+    "notifications": {
+        "telegram": _boolean,
+        "email": _boolean,
+        "minimum_level": _choice("warning", "critical"),
+        "cooldown_hours": _integer(1, 720),
+        "backup_success": _boolean,
+        "restart": _boolean,
+    },
 }
 _SECTIONS: dict[str, type] = {
     "thresholds": Thresholds,
     "storage": StorageSettings,
     "services": ServiceSettings,
+    "backup": BackupSettings,
+    "dashboard": DashboardSettings,
+    "notifications": NotificationSettings,
 }
 _ORDERED_PAIRS = (
     ("cpu_temperature_warning", "cpu_temperature_critical"),
@@ -179,6 +305,8 @@ def parse_config(data: Mapping[str, Any], path: Path | None = None) -> Config:
                 )
                 if problem:
                     problems.append(f"{section}.{key}: {problem}")
+                elif (section, key) == ("backup", "jobs"):
+                    accepted[key] = {name: BackupJob(**job) for name, job in value.items()}
                 else:
                     accepted[key] = value
             sections[section] = _SECTIONS[section](**accepted)
@@ -194,6 +322,8 @@ def parse_config(data: Mapping[str, Any], path: Path | None = None) -> Config:
                 f'services.required: "{name}" is not known; use {", ".join(KNOWN_SERVICES)}, '
                 "or a unit listed in extra_units"
             )
+    if (config.backup.jobs or config.backup.save_settings) and not config.backup.destination:
+        problems.append("backup.destination: is needed when backups are set up")
     if problems:
         raise ConfigError(path, problems)
     return config

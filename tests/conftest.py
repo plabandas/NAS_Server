@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from orangenas import config
+from orangenas import config, dashboard, notifications, state
 from orangenas.host import CommandResult, FilesystemUsage, Host
 
 GIB = 1024**3
@@ -130,6 +130,20 @@ SERVICE_STATES = {
 }
 
 
+def mount_table(*mounts: tuple[str, str, str, str]) -> str:
+    """Lines of /proc/self/mountinfo from (mountpoint, type, major:minor, filesystem options)."""
+    lines = []
+    for number, (mountpoint, kind, device, options) in enumerate(mounts, 30):
+        escaped = mountpoint.replace("\\", "\\134").replace(" ", "\\040")
+        lines.append(
+            f"{number} 1 {device} / {escaped} rw,relatime shared:1 - {kind} /dev/x {options}\n"
+        )
+    return "".join(lines)
+
+
+ROOT_MOUNT = ("/", "ext4", "179:1", "rw")
+
+
 def result(data: object, returncode: int = 0) -> CommandResult:
     return CommandResult(returncode, data if isinstance(data, str) else json.dumps(data))
 
@@ -142,6 +156,8 @@ class FakeHost(Host):
         self.linux = True
         self.machine_name = "aarch64"
         self.python = (3, 11, 2)
+        self.time = 1_767_000_000.0
+        self.modes: dict[Path, int] = {}
         self.commands: dict[str, CommandResult | Callable[[Sequence[str]], CommandResult]] = {}
         self.usages: dict[str, FilesystemUsage] = {}
         self.calls: list[list[str]] = []
@@ -167,7 +183,10 @@ class FakeHost(Host):
         return self.python
 
     def now(self) -> float:
-        return 1_767_000_000.0
+        return self.time
+
+    def file_mode(self, path: Path) -> int | None:
+        return self.modes.get(path, super().file_mode(path))
 
     def sleep(self, seconds: float) -> None:
         if self.stat_after is not None:
@@ -179,7 +198,7 @@ class FakeHost(Host):
     def which(self, command: str) -> str | None:
         return f"/usr/bin/{command}" if command in self.commands else None
 
-    def run(self, args: Sequence[str], timeout: float = 10.0) -> CommandResult:
+    def run(self, args: Sequence[str], timeout: float | None = 10.0) -> CommandResult:
         self.calls.append(list(args))
         answer = self.commands.get(args[0])
         if answer is None:
@@ -218,10 +237,7 @@ def nas(tmp_path: Path) -> FakeHost:
         "MemTotal:        1000000 kB\nMemFree:          200000 kB\nMemAvailable:     600000 kB\n"
         "SwapTotal:        500000 kB\nSwapFree:         450000 kB\n",
     )
-    host.write(
-        "/proc/self/mounts",
-        f"/dev/mmcblk0p1 / ext4 rw,noatime 0 0\n/dev/sda1 {DATA_MOUNT} ext4 rw,relatime 0 0\n",
-    )
+    host.write("/proc/self/mountinfo", mount_table(ROOT_MOUNT, (DATA_MOUNT, "ext4", "8:1", "rw")))
     host.write("/sys/class/thermal/thermal_zone0/type", "cpu-thermal\n")
     host.write("/sys/class/thermal/thermal_zone0/temp", "54200\n")
     host.write("/sys/class/thermal/thermal_zone1/type", "gpu-thermal\n")
@@ -233,6 +249,7 @@ def nas(tmp_path: Path) -> FakeHost:
     host.write("/sys/class/net/eth0/device/uevent", "")
     host.write("/sys/class/net/tailscale0/operstate", "unknown\n")
     host.write("/run/systemd/system/.keep", "")
+    host.write("/etc/resolv.conf", "nameserver 192.168.0.1\n")
     host.usages = {
         "/": FilesystemUsage(30 * GIB, 6 * GIB, 24 * GIB),
         DATA_MOUNT: FilesystemUsage(110 * GIB, 44 * GIB, 66 * GIB),
@@ -241,13 +258,25 @@ def nas(tmp_path: Path) -> FakeHost:
         "lsblk": lambda args: result(host.lsblk),
         "smartctl": result(SMART_PASSED),
         "ip": lambda args: result(
-            IP_ADDRESSES if "address" in args else [{"dst": "default", "gateway": "192.168.0.1"}]
+            IP_ADDRESSES
+            if "address" in args
+            else [{"dst": "192.168.0.1", "state": ["REACHABLE"]}]
+            if "neighbour" in args
+            else [{"dst": "default", "gateway": "192.168.0.1"}]
         ),
         "systemctl": host.systemctl,
         "dpkg": result("arm64\n"),
         "dpkg-query": result("installed 7.7.24-7"),
+        "rsync": CommandResult(1, "", "the tests must not copy anything here"),
     }
     return host
+
+
+@pytest.fixture(autouse=True)
+def saved(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> state.State:
+    """An empty state folder, used by every command the test runs."""
+    monkeypatch.setenv(state.ENVIRONMENT_VARIABLE, str(tmp_path / "state"))
+    return state.State(tmp_path / "state")
 
 
 @pytest.fixture(autouse=True)
@@ -255,7 +284,8 @@ def isolated_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Keep the tests away from any real configuration, and say where the user's file goes."""
     monkeypatch.delenv(config.ENVIRONMENT_VARIABLE, raising=False)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
-    monkeypatch.setattr(config, "SYSTEM_CONFIG", tmp_path / "etc" / "config.toml")
+    for module in (config, dashboard, notifications):
+        monkeypatch.setattr(module, "SYSTEM_CONFIG", tmp_path / "etc" / "config.toml")
     path = tmp_path / "xdg" / "orangenas" / "config.toml"
     path.parent.mkdir(parents=True)
     return path
