@@ -91,8 +91,11 @@ def tree(folder: Path) -> dict[str, tuple]:
 
 def check_with_sha256sum(copy: backup.Copy) -> int:
     """Check a copy with the standard tool, and return how many files are intact."""
+    # Ubuntu 26.04 replaced sha256sum with a version that cannot read the lines it writes for
+    # names with a backslash or a line break. The original is still there under another name.
+    tool = shutil.which("gnusha256sum") or "sha256sum"
     checked = subprocess.run(
-        ["sha256sum", "--check", "--strict", "checksums.sha256"],  # noqa: S607
+        [tool, "--check", "--strict", "checksums.sha256"],
         cwd=copy.path,
         capture_output=True,
         text=True,
@@ -322,6 +325,7 @@ def test_unusual_names_and_links_survive(real):
         (real.source / name).write_text(name)
     if on_linux:
         (real.source / "link").symlink_to("/etc/hostname")
+        os.utime(real.source / "link", (1_700_000_000, 1_700_000_000), follow_symlinks=False)
     os.utime(real.source, (1_700_000_000, 1_700_000_000))
     real.run()
     (copy,) = real.copies()

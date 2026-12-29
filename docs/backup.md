@@ -111,7 +111,9 @@ backup/orangenas/photos/2026-12-29T203000Z/
 ```
 
 The names are times in UTC. You do not need OrangeNAS to use a copy: open `data` on any Linux
-computer. To check a copy by hand, run `sha256sum --check checksums.sha256` in its folder.
+computer. To check a copy by hand, run `sha256sum --check checksums.sha256` in its folder. On
+Ubuntu 26.04, use `gnusha256sum` instead: its new `sha256sum` skips file names that contain a
+backslash or a line break.
 
 Only root can open the copies, because they may contain private files. They are **not encrypted**,
 so anyone who takes the drive can read them.
